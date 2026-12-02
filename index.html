@@ -148,6 +148,9 @@
     <!-- Toast Container -->
     <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[120] w-[92%] max-w-[400px] flex flex-col gap-2 pointer-events-none"></div>
 
+    <!-- Banner Update Aplikasi Mengambang -->
+    <div id="update-banner-container" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 z-[65] w-[92%] max-w-[410px]"></div>
+
     <!-- Main Dynamic View -->
     <main id="main-content" class="pb-28"></main>
 
@@ -238,8 +241,34 @@
 
   <script>
     /*************************************************************************
-     * 1. KONFIGURASI SUPABASE & PENGUMUMAN DEVELOPER
+     * 1. KONFIGURASI SUPABASE, VERSI & CHANGELOG APLIKASI
      *************************************************************************/
+    const APP_VERSION = '3.3.0';
+    const APP_VERSION_STORAGE_KEY = 'cuan_pwa_seen_version';
+
+    const APP_CHANGELOG = [
+      {
+        version: '3.3.0',
+        date: 'Terbaru',
+        title: 'Notifikasi Update & Cek Pembaruan Mandiri',
+        items: [
+          'Banner pemberitahuan otomatis saat ada versi Cuan terbaru dengan pilihan "Update Sekarang" atau "Nanti Aja".',
+          'Menu "Versi & Cek Pembaruan" di tab Lainnya untuk memeriksa rilis terbaru dan melihat detail fitur yang diperbarui.'
+        ]
+      },
+      {
+        version: '3.2.0',
+        date: 'Sebelumnya',
+        title: 'Radar Anti-Boncos & Riwayat Per Hari',
+        items: [
+          'Kartu Radar Anti-Boncos di Beranda lengkap dengan persentase pengeluaran & hitung mundur hari gajian.',
+          'Daftar transaksi terbaru tampil langsung di atas kategori pada Beranda.',
+          'Riwayat transaksi di tab Transaksi dikelompokkan rapi per hari lengkap dengan total harian.',
+          'Pengenalan suara lebih sensitif, input jam transaksi, serta pembacaan OCR struk asli.'
+        ]
+      }
+    ];
+
     const SUPABASE_CONFIG = {
       url: 'https://nbzlnyrtpnfsiaeqdcrz.supabase.co',
       anonKey: 'sb_publishable_-4i05ZsjNBvlLE02KDoPxQ_5cMdtpRE'
@@ -247,10 +276,16 @@
 
     const DEVELOPER_ANNOUNCEMENTS = [
       {
+        id: 'ann_v33_release',
+        title: 'Update Cuan v3.3: Cek Update & Apa yang Baru! ✨',
+        message: 'Sekarang Cuan dilengkapi notifikasi pembaruan otomatis dan menu Cek Pembaruan di tab Lainnya supaya kamu selalu tahu fitur terbaru.',
+        time: 'Baru saja'
+      },
+      {
         id: 'ann_v32_release',
         title: 'Update Cuan v3.2: Radar Anti-Boncos & Riwayat Per Hari! 🚀',
         message: 'Sekarang Beranda dilengkapi Radar Anti-Boncos dengan countdown gajian, transaksi terbaru langsung di atas, riwayat dipisah per hari, serta input suara & scan struk OCR yang lebih sensitif.',
-        time: 'Baru saja'
+        time: 'Info Rilis'
       },
       {
         id: 'ann_welcome_cuan',
@@ -356,6 +391,10 @@
     let isSyncing = false;
     let syncTimeout = null;
     let deferredInstallPrompt = null;
+    let swRegistration = null;
+    let waitingWorker = null;
+    let hasAvailableUpdate = false;
+    let updateBannerDismissed = false;
     let reportChartMode = 'daily';
     let reportChartInstance = null;
 
@@ -1120,6 +1159,7 @@
 
     function renderApp() {
       updateNavIcons();
+      renderUpdateBanner();
       const main = document.getElementById('main-content');
       if (!main) return;
 
@@ -1831,132 +1871,232 @@
      *************************************************************************/
     function renderLainnyaView() {
       return `
-        <header class="hero-gradient text-white px-5 pt-6 pb-7 rounded-b-3xl shadow-sm">
-          <div class="flex items-center gap-3">
+        <header class="hero-gradient text-white px-5 pt-6 pb-8 rounded-b-[32px] shadow-md">
+          <div class="flex items-center justify-between mb-4">
+            <h1 class="text-lg font-extrabold">Pengaturan & Lainnya</h1>
+            <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${currentUser ? 'bg-emerald-400/25 text-emerald-100' : 'bg-white/15 text-white'}">
+              ${currentUser ? '☁️ Tersinkron' : '📱 Mode Lokal'}
+            </span>
+          </div>
+
+          <div class="bg-white/12 backdrop-blur-sm border border-white/15 rounded-2xl p-3.5 flex items-center gap-3">
             ${renderAvatarHTML('w-12 h-12', 'text-base')}
             <div class="min-w-0 flex-1">
-              <h1 class="text-base font-extrabold truncate">${escapeHtml(currentUser ? appState.userName : 'Sobat Cuan (Mode Simulasi)')}</h1>
-              <p class="text-xs text-white/80 truncate">${currentUser ? escapeHtml(appState.userEmail) : 'Masuk untuk cadangkan data otomatis ke cloud'}</p>
+              <div class="text-sm font-extrabold text-white truncate">${escapeHtml(currentUser ? appState.userName : 'Sobat Cuan')}</div>
+              <p class="text-[11px] text-white/80 truncate">${currentUser ? escapeHtml(appState.userEmail) : 'Masuk Google / Email agar data aman di cloud'}</p>
             </div>
-            <button type="button" onclick="openProfileOrAuthModal()" class="px-3.5 py-2 rounded-xl bg-white text-xs font-extrabold brand-text shrink-0 shadow-xs">
-              ${currentUser ? 'Profil' : 'Masuk'}
+            <button type="button" onclick="openProfileOrAuthModal()" class="px-3.5 py-2 rounded-xl bg-white text-xs font-extrabold brand-text shrink-0 shadow-sm active:scale-95 transition">
+              ${currentUser ? 'Edit Profil' : 'Masuk / Sync'}
             </button>
           </div>
         </header>
 
-        <section class="px-4 mt-4 space-y-3">
-          <!-- Tema Warna -->
+        <section class="px-4 -mt-3 relative z-10 space-y-4">
+          <!-- Tema Warna Aplikasi -->
           <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-100">
-            <h2 class="text-xs font-extrabold text-slate-900">Tema Warna Aplikasi</h2>
-            <p class="text-[11px] text-slate-500 mt-0.5">Sesuaikan warna utama Cuan dengan gayamu</p>
+            <div class="flex items-center gap-2">
+              <span class="w-7 h-7 rounded-xl brand-tint-bg brand-text flex items-center justify-center shrink-0">
+                ${renderIcon('sparkles', 'w-4 h-4')}
+              </span>
+              <div>
+                <h2 class="text-xs font-extrabold text-slate-900">Tema Warna Aplikasi</h2>
+                <p class="text-[11px] text-slate-500">Pilih nuansa warna favoritmu</p>
+              </div>
+            </div>
             <div class="grid grid-cols-5 gap-2 mt-3">
               ${Object.entries(THEMES).map(([k, t]) => `
                 <button type="button" onclick="changeAppTheme('${k}')"
-                  class="flex flex-col items-center gap-1.5 p-2 rounded-2xl border-2 transition ${appState.theme === k ? 'border-slate-900 bg-slate-50' : 'border-transparent'}">
-                  <span class="w-8 h-8 rounded-full shadow-xs" style="background-color: ${t.brand}"></span>
+                  class="flex flex-col items-center gap-1.5 p-2 rounded-2xl border-2 transition ${appState.theme === k ? 'border-slate-900 bg-slate-50 shadow-2xs' : 'border-transparent hover:bg-slate-50'}">
+                  <span class="w-8 h-8 rounded-full shadow-xs ring-2 ring-white" style="background-color: ${t.brand}"></span>
                   <span class="text-[10px] font-bold text-slate-700">${t.name.split(' ')[0]}</span>
                 </button>
               `).join('')}
             </div>
           </div>
 
-          <!-- Pengaturan Keuangan -->
-          <div class="bg-white rounded-3xl divide-y divide-slate-100 shadow-sm border border-slate-100 overflow-hidden">
-            <button type="button" onclick="openPaydayModal()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-slate-50">
-              <div>
-                <div class="text-xs font-extrabold text-slate-800">Tanggal Gajian Per Bulan</div>
-                <div class="text-[11px] text-slate-500">Default tgl ${appState.defaultPayday} • Bisa beda tiap bulan</div>
-              </div>
-              <span class="text-xs font-bold brand-text">Atur →</span>
-            </button>
-
-            <button type="button" onclick="openCategoryModal('expense')" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-slate-50">
-              <div>
-                <div class="text-xs font-extrabold text-slate-800">Kategori, Ikon & Limit Pos</div>
-                <div class="text-[11px] text-slate-500">Tambah, edit ikon, hapus, dan atur limit belanja</div>
-              </div>
-              <span class="text-xs font-bold brand-text">Kelola →</span>
-            </button>
-
-            <button type="button" onclick="openSplitBillModal()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-slate-50">
-              <div>
-                <div class="text-xs font-extrabold text-slate-800">Split Bill + Scan Struk</div>
-                <div class="text-[11px] text-slate-500">Hitung patungan bagi rata atau per menu pesanan</div>
-              </div>
-              <span class="text-xs font-bold brand-text">Buka →</span>
-            </button>
-
-            <div class="px-4 py-3.5 flex items-center justify-between gap-2">
-              <div>
-                <div class="text-xs font-extrabold text-slate-800">Pengingat Catat Harian</div>
-                <div class="text-[11px] text-slate-500">Notifikasi pengingat pukul ${escapeHtml(appState.reminderTime)}</div>
-              </div>
-              <div class="flex items-center gap-2">
-                <input type="time" value="${escapeHtml(appState.reminderTime)}" onchange="appState.reminderTime=this.value; saveState()"
-                  class="text-xs font-bold border border-slate-200 rounded-xl px-2 py-1" />
-                <input type="checkbox" ${appState.reminderEnabled ? 'checked' : ''} onchange="toggleReminder(this.checked)"
-                  class="w-4 h-4 accent-teal-700" />
-              </div>
-            </div>
-          </div>
-
-          <!-- Data, Install & Privasi -->
-          <div class="bg-white rounded-3xl divide-y divide-slate-100 shadow-sm border border-slate-100 overflow-hidden">
-            <button type="button" onclick="triggerInstallApp()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-slate-50">
-              <div>
-                <div class="text-xs font-extrabold text-slate-800">Install Aplikasi di HP</div>
-                <div class="text-[11px] text-slate-500">Pasang ikon Cuan langsung ke layar utama</div>
-              </div>
-              <span class="text-xs font-bold brand-text">Pasang</span>
-            </button>
-
-            <button type="button" onclick="seedSimulationData()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-slate-50">
-              <div>
-                <div class="text-xs font-extrabold text-slate-800">Isi Data Simulasi Contoh</div>
-                <div class="text-[11px] text-slate-500">Tambahkan contoh transaksi untuk uji fitur</div>
-              </div>
-              <span class="text-xs font-bold brand-text">+ Isi</span>
-            </button>
-
-            <button type="button" onclick="exportTransactionsCSV()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-slate-50">
-              <div>
-                <div class="text-xs font-extrabold text-slate-800">Ekspor Laporan CSV (Excel)</div>
-                <div class="text-[11px] text-slate-500">Unduh transaksi siklus berjalan</div>
-              </div>
-              <span class="text-xs font-bold brand-text">CSV</span>
-            </button>
-
-            <div class="px-4 py-3.5 flex items-center justify-between gap-2">
-              <div>
-                <div class="text-xs font-extrabold text-slate-800">Cadangkan & Pulihkan Data</div>
-                <div class="text-[11px] text-slate-500">Format file .JSON lengkap</div>
-              </div>
-              <div class="flex items-center gap-2">
-                <button type="button" onclick="backupJSON()" class="px-3 py-1.5 rounded-xl brand-tint-bg brand-text text-xs font-bold">Backup</button>
-                <label class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer">
-                  Restore
-                  <input type="file" accept=".json" onchange="restoreJSON(event)" class="hidden" />
-                </label>
-              </div>
-            </div>
-
-            <button type="button" onclick="openPrivacyPolicyModal()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-slate-50">
-              <div>
-                <div class="text-xs font-extrabold text-slate-800">Syarat, Ketentuan & Kebijakan Privasi</div>
-                <div class="text-[11px] text-slate-500">Keamanan data lokal & sinkronisasi cloud</div>
-              </div>
-              <span class="text-xs font-bold text-slate-400">Baca</span>
-            </button>
-
-            ${currentUser ? `
-              <button type="button" onclick="handleLogout()" class="w-full px-4 py-3.5 text-left text-xs font-extrabold text-rose-600 hover:bg-rose-50">
-                Keluar dari Akun (${escapeHtml(appState.userEmail)})
+          <!-- Grup 1: Pengaturan Siklus & Anggaran -->
+          <div>
+            <div class="px-1.5 mb-1.5 text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">Siklus & Anggaran</div>
+            <div class="bg-white rounded-3xl divide-y divide-slate-100 shadow-sm border border-slate-100 overflow-hidden">
+              <button type="button" onclick="openPaydayModal()" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-9 h-9 rounded-2xl brand-tint-bg brand-text flex items-center justify-center shrink-0">
+                    ${renderIcon('wallet', 'w-4 h-4')}
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-slate-800">Tanggal Gajian Per Bulan</div>
+                    <div class="text-[11px] text-slate-500 truncate">Default tgl ${appState.defaultPayday} • Bisa beda tiap bulan</div>
+                  </div>
+                </div>
+                <span class="text-xs font-bold brand-text shrink-0">Atur →</span>
               </button>
-            ` : ''}
+
+              <button type="button" onclick="openCategoryModal('expense')" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-9 h-9 rounded-2xl brand-tint-bg brand-text flex items-center justify-center shrink-0">
+                    ${renderIcon('bag', 'w-4 h-4')}
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-slate-800">Kategori, Ikon & Limit Pos</div>
+                    <div class="text-[11px] text-slate-500 truncate">Tambah, edit ikon, hapus, dan atur limit belanja</div>
+                  </div>
+                </div>
+                <span class="text-xs font-bold brand-text shrink-0">Kelola →</span>
+              </button>
+
+              <button type="button" onclick="openSplitBillModal()" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-9 h-9 rounded-2xl brand-tint-bg brand-text flex items-center justify-center shrink-0">
+                    ${renderIcon('receipt', 'w-4 h-4')}
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-slate-800">Split Bill + Scan Struk</div>
+                    <div class="text-[11px] text-slate-500 truncate">Hitung patungan bagi rata atau per menu pesanan</div>
+                  </div>
+                </div>
+                <span class="text-xs font-bold brand-text shrink-0">Buka →</span>
+              </button>
+
+              <div class="px-4 py-3.5 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-9 h-9 rounded-2xl brand-tint-bg brand-text flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                    </svg>
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-slate-800">Pengingat Catat Harian</div>
+                    <div class="text-[11px] text-slate-500 truncate">Notifikasi pengingat pukul ${escapeHtml(appState.reminderTime)}</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <input type="time" value="${escapeHtml(appState.reminderTime)}" onchange="appState.reminderTime=this.value; saveState()"
+                    class="text-xs font-bold border border-slate-200 rounded-xl px-2 py-1 bg-slate-50" />
+                  <input type="checkbox" ${appState.reminderEnabled ? 'checked' : ''} onchange="toggleReminder(this.checked)"
+                    class="w-4 h-4 accent-teal-700" />
+                </div>
+              </div>
+            </div>
           </div>
 
-          <footer class="text-center pt-2 pb-4 text-[11px] text-slate-400">
-            Cuan PWA v3.2 • Developed by <strong class="brand-text font-extrabold">Hann</strong>
+          <!-- Grup 2: Aplikasi, Cadangan & Bantuan -->
+          <div>
+            <div class="px-1.5 mb-1.5 text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">Aplikasi & Cadangan Data</div>
+            <div class="bg-white rounded-3xl divide-y divide-slate-100 shadow-sm border border-slate-100 overflow-hidden">
+              <button type="button" onclick="checkForAppUpdates()" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-9 h-9 rounded-2xl brand-tint-bg brand-text flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>
+                    </svg>
+                  </span>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-xs font-extrabold text-slate-800">Versi & Cek Pembaruan</span>
+                      ${hasAvailableUpdate ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[9px] font-extrabold">Baru!</span>' : ''}
+                    </div>
+                    <div class="text-[11px] text-slate-500 truncate">Versi v${APP_VERSION} • Ketuk untuk cek update & changelog</div>
+                  </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-xl brand-tint-bg brand-text text-[11px] font-extrabold shrink-0">Cek</span>
+              </button>
+
+              <button type="button" onclick="triggerInstallApp()" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-9 h-9 rounded-2xl brand-tint-bg brand-text flex items-center justify-center shrink-0">
+                    ${renderIcon('smartphone', 'w-4 h-4')}
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-slate-800">Install Aplikasi di HP</div>
+                    <div class="text-[11px] text-slate-500 truncate">Pasang ikon Cuan langsung ke layar utama</div>
+                  </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-xl brand-tint-bg brand-text text-[11px] font-extrabold shrink-0">Pasang</span>
+              </button>
+
+              <button type="button" onclick="startSpotlightTour()" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-9 h-9 rounded-2xl brand-tint-bg brand-text flex items-center justify-center shrink-0 font-extrabold text-xs">
+                    ?
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-slate-800">Tur Panduan Fitur</div>
+                    <div class="text-[11px] text-slate-500 truncate">Pelajari cara pakai siklus gajian, suara & AI</div>
+                  </div>
+                </div>
+                <span class="text-xs font-bold brand-text shrink-0">Mulai →</span>
+              </button>
+
+              <button type="button" onclick="seedSimulationData()" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-9 h-9 rounded-2xl brand-tint-bg brand-text flex items-center justify-center shrink-0">
+                    ${renderIcon('trending', 'w-4 h-4')}
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-slate-800">Isi Data Simulasi Contoh</div>
+                    <div class="text-[11px] text-slate-500 truncate">Tambahkan contoh transaksi untuk uji fitur</div>
+                  </div>
+                </div>
+                <span class="text-xs font-bold brand-text shrink-0">+ Isi</span>
+              </button>
+
+              <button type="button" onclick="exportTransactionsCSV()" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-9 h-9 rounded-2xl brand-tint-bg brand-text flex items-center justify-center shrink-0">
+                    ${renderIcon('book', 'w-4 h-4')}
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-slate-800">Ekspor Laporan CSV (Excel)</div>
+                    <div class="text-[11px] text-slate-500 truncate">Unduh tabel transaksi siklus berjalan</div>
+                  </div>
+                </div>
+                <span class="text-xs font-bold brand-text shrink-0">CSV</span>
+              </button>
+
+              <div class="px-4 py-3.5 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-9 h-9 rounded-2xl brand-tint-bg brand-text flex items-center justify-center shrink-0">
+                    ${renderIcon('briefcase', 'w-4 h-4')}
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-slate-800">Backup & Restore</div>
+                    <div class="text-[11px] text-slate-500 truncate">File cadangan .JSON</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onclick="backupJSON()" class="px-2.5 py-1.5 rounded-xl brand-tint-bg brand-text text-[11px] font-extrabold">Backup</button>
+                  <label class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-[11px] font-extrabold cursor-pointer">
+                    Restore
+                    <input type="file" accept=".json" onchange="restoreJSON(event)" class="hidden" />
+                  </label>
+                </div>
+              </div>
+
+              <button type="button" onclick="openPrivacyPolicyModal()" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-9 h-9 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                    </svg>
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-slate-800">Syarat, Ketentuan & Privasi</div>
+                    <div class="text-[11px] text-slate-500 truncate">Keamanan data lokal & sinkronisasi cloud</div>
+                  </div>
+                </div>
+                <span class="text-xs font-bold text-slate-400 shrink-0">Baca</span>
+              </button>
+
+              ${currentUser ? `
+                <button type="button" onclick="handleLogout()" class="w-full px-4 py-3.5 text-center text-xs font-extrabold text-rose-600 hover:bg-rose-50 transition">
+                  Keluar dari Akun (${escapeHtml(appState.userEmail)})
+                </button>
+              ` : ''}
+            </div>
+          </div>
+
+          <footer class="text-center pt-1 pb-4 text-[11px] text-slate-400">
+            Cuan PWA v${APP_VERSION} • Developed by <strong class="brand-text font-extrabold">Hann</strong>
           </footer>
         </section>
       `;
@@ -3784,8 +3924,210 @@
     }
 
     /*************************************************************************
-     * 20. NOTIFIKASI, PWA INSTALL & SPOTLIGHT TOUR
+     * 20. NOTIFIKASI, UPDATE BANNER / WHATS NEW, PWA INSTALL & SPOTLIGHT TOUR
      *************************************************************************/
+    function renderUpdateBanner() {
+      const container = document.getElementById('update-banner-container');
+      if (!container) return;
+
+      if (!hasAvailableUpdate || updateBannerDismissed) {
+        container.classList.add('hidden');
+        container.innerHTML = '';
+        return;
+      }
+
+      const latest = APP_CHANGELOG[0];
+      container.classList.remove('hidden');
+      container.innerHTML = `
+        <div class="bg-slate-900 text-white rounded-3xl p-4 shadow-2xl border border-slate-700/80 modal-sheet-enter">
+          <div class="flex items-start justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-9 h-9 rounded-2xl brand-bg text-white flex items-center justify-center shrink-0">
+                ${renderIcon('sparkles', 'w-4 h-4')}
+              </span>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-extrabold text-white truncate">Update Tersedia (v${escapeHtml(latest.version)})</span>
+                </div>
+                <p class="text-[11px] text-slate-300 truncate mt-0.5">${escapeHtml(latest.title)}</p>
+              </div>
+            </div>
+            <button type="button" onclick="dismissUpdateBanner()" aria-label="Nanti aja" class="text-slate-400 hover:text-white text-xs font-bold px-1.5 py-0.5">✕</button>
+          </div>
+
+          <div class="flex items-center justify-end gap-2 mt-3 pt-2.5 border-t border-slate-800">
+            <button type="button" onclick="openWhatsNewModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold transition">
+              Lihat Detail
+            </button>
+            <button type="button" onclick="dismissUpdateBanner()" class="px-3 py-1.5 rounded-xl text-slate-400 hover:text-white text-[11px] font-bold transition">
+              Nanti Aja
+            </button>
+            <button type="button" onclick="applyAppUpdateNow()" class="px-3.5 py-1.5 rounded-xl brand-bg text-white text-[11px] font-extrabold shadow-sm active:scale-95 transition">
+              Update Sekarang
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function dismissUpdateBanner() {
+      updateBannerDismissed = true;
+      try {
+        localStorage.setItem(APP_VERSION_STORAGE_KEY, APP_VERSION);
+      } catch (_) {}
+      renderUpdateBanner();
+    }
+
+    function openWhatsNewModal() {
+      try {
+        localStorage.setItem(APP_VERSION_STORAGE_KEY, APP_VERSION);
+      } catch (_) {}
+
+      openModalShell('whats-new', `
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900">Apa yang Baru di Cuan</h2>
+            <p class="text-[11px] text-slate-500">Versi terpasang saat ini: <strong>v${APP_VERSION}</strong></p>
+          </div>
+          <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-xs font-bold">✕</button>
+        </div>
+
+        ${hasAvailableUpdate ? `
+          <div class="mt-3 p-3.5 rounded-2xl brand-tint-bg border border-teal-200/70 flex items-center justify-between gap-2.5">
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold brand-text">Pembaruan Siap Dipasang!</div>
+              <p class="text-[11px] text-slate-600 mt-0.5">Data catatan lokalmu tetap aman 100%.</p>
+            </div>
+            <button type="button" onclick="applyAppUpdateNow()" class="shrink-0 px-3.5 py-2 rounded-xl brand-bg text-white text-xs font-extrabold shadow-sm">
+              Update
+            </button>
+          </div>
+        ` : ''}
+
+        <div class="mt-3.5 space-y-3 max-h-[55dvh] overflow-y-auto pr-1">
+          ${APP_CHANGELOG.map((rel, idx) => `
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+              <div class="flex items-center justify-between gap-2">
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${idx === 0 ? 'brand-bg text-white' : 'bg-slate-200 text-slate-700'}">
+                  v${escapeHtml(rel.version)} • ${escapeHtml(rel.date)}
+                </span>
+              </div>
+              <h3 class="text-xs font-extrabold text-slate-900 mt-2">${escapeHtml(rel.title)}</h3>
+              <ul class="mt-1.5 space-y-1.5 text-[11px] text-slate-600 list-disc pl-4 leading-relaxed">
+                ${rel.items.map((it) => `<li>${escapeHtml(it)}</li>`).join('')}
+              </ul>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="grid ${hasAvailableUpdate ? 'grid-cols-2' : 'grid-cols-1'} gap-2 mt-4">
+          <button type="button" onclick="closeModal()" class="py-3 rounded-2xl ${hasAvailableUpdate ? 'bg-slate-100 text-slate-700' : 'brand-bg text-white'} text-xs font-extrabold">
+            ${hasAvailableUpdate ? 'Nanti Aja' : 'Sip, Mengerti'}
+          </button>
+          ${hasAvailableUpdate ? `
+            <button type="button" onclick="applyAppUpdateNow()" class="py-3 rounded-2xl brand-bg text-white text-xs font-extrabold shadow-sm">
+              Update Sekarang
+            </button>
+          ` : ''}
+        </div>
+      `);
+    }
+
+    async function checkForAppUpdates() {
+      showToast('Memeriksa pembaruan aplikasi...', 'info');
+      try {
+        if (swRegistration && typeof swRegistration.update === 'function') {
+          await swRegistration.update();
+          if (swRegistration.waiting) {
+            waitingWorker = swRegistration.waiting;
+            hasAvailableUpdate = true;
+            updateBannerDismissed = false;
+            renderApp();
+            openWhatsNewModal();
+            return;
+          }
+        }
+      } catch (_) {}
+
+      if (hasAvailableUpdate) {
+        updateBannerDismissed = false;
+        renderApp();
+        openWhatsNewModal();
+      } else {
+        showToast(`Aplikasi sudah versi terbaru (v${APP_VERSION})!`, 'success');
+        openWhatsNewModal();
+      }
+    }
+
+    async function applyAppUpdateNow() {
+      try {
+        localStorage.setItem(APP_VERSION_STORAGE_KEY, APP_VERSION);
+      } catch (_) {}
+
+      if (waitingWorker) {
+        waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+        setTimeout(() => {
+          window.location.reload();
+        }, 350);
+        return;
+      }
+
+      if ('caches' in window) {
+        try {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        } catch (_) {}
+      }
+      window.location.reload();
+    }
+
+    function initAppUpdateWatcher() {
+      try {
+        const lastSeenVersion = localStorage.getItem(APP_VERSION_STORAGE_KEY);
+        if (lastSeenVersion && lastSeenVersion !== APP_VERSION) {
+          hasAvailableUpdate = true;
+          updateBannerDismissed = false;
+          renderUpdateBanner();
+        } else if (!lastSeenVersion) {
+          localStorage.setItem(APP_VERSION_STORAGE_KEY, APP_VERSION);
+        }
+      } catch (_) {}
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js').then((reg) => {
+          swRegistration = reg;
+
+          if (reg.waiting) {
+            waitingWorker = reg.waiting;
+            hasAvailableUpdate = true;
+            updateBannerDismissed = false;
+            renderApp();
+          }
+
+          reg.addEventListener('updatefound', () => {
+            const newWorker = reg.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener('statechange', () => {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                waitingWorker = newWorker;
+                hasAvailableUpdate = true;
+                updateBannerDismissed = false;
+                renderApp();
+              }
+            });
+          });
+        }).catch(() => {});
+
+        let refreshing = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!refreshing) {
+            refreshing = true;
+            window.location.reload();
+          }
+        });
+      }
+    }
+
     function openNotificationsModal() {
       appState.notifications.forEach((n) => { n.read = true; });
       saveState();
@@ -4182,10 +4524,7 @@
       renderApp();
       initSupabaseSession();
       startReminderScheduler();
-
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('/sw.js').catch(() => {});
-      }
+      initAppUpdateWatcher();
     });
   </script>
 </body>
