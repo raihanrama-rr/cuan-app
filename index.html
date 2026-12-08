@@ -167,12 +167,12 @@
           <span class="text-[11px] font-semibold">Transaksi</span>
         </button>
 
-        <!-- Tombol Tengah + (Ketuk = Manual, Tahan = Suara) -->
+        <!-- Tombol Tengah + (Ketuk = Catat AI, Tahan = Suara) -->
         <div class="flex flex-col items-center justify-end -mt-6 relative">
           <button
             type="button"
             id="global-plus-btn"
-            aria-label="Catat Transaksi atau Tahan untuk Suara"
+            aria-label="Catat AI atau Tahan untuk Suara"
             class="w-14 h-14 rounded-full brand-bg text-white shadow-lg flex items-center justify-center active:scale-95 transition-transform ring-4 ring-white cursor-pointer touch-none"
           >
             <svg class="w-7 h-7 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
@@ -243,13 +243,22 @@
     /*************************************************************************
      * 1. KONFIGURASI SUPABASE, VERSI & CHANGELOG APLIKASI
      *************************************************************************/
-    const APP_VERSION = '3.3.0';
+    const APP_VERSION = '3.4.0';
     const APP_VERSION_STORAGE_KEY = 'cuan_pwa_seen_version';
 
     const APP_CHANGELOG = [
       {
-        version: '3.3.0',
+        version: '3.4.0',
         date: 'Terbaru',
+        title: 'Grafik Pengeluaran Per Kategori & View Kalender Transaksi',
+        items: [
+          'Tab Laporan kini menampilkan grafik Donut pengeluaran per kategori sebagai tampilan utama lengkap dengan daftar peringkat pos paling boncos & tombol switch ke Per Hari / Per Minggu.',
+          'Tab Transaksi dilengkapi mode tampilan Kalender interaktif dengan ringkasan nominal pengeluaran harian dan rincian transaksi per tanggal.'
+        ]
+      },
+      {
+        version: '3.3.0',
+        date: 'Sebelumnya',
         title: 'Notifikasi Update & Cek Pembaruan Mandiri',
         items: [
           'Banner pemberitahuan otomatis saat ada versi Cuan terbaru dengan pilihan "Update Sekarang" atau "Nanti Aja".',
@@ -270,103 +279,89 @@
     ];
 
     const SUPABASE_CONFIG = {
-      url: 'https://nbzlnyrtpnfsiaeqdcrz.supabase.co',
-      anonKey: 'sb_publishable_-4i05ZsjNBvlLE02KDoPxQ_5cMdtpRE'
+      url: 'https://YOUR_PROJECT_ID.supabase.co',
+      anonKey: 'YOUR_SUPABASE_ANON_KEY'
     };
 
-    const DEVELOPER_ANNOUNCEMENTS = [
-      {
-        id: 'ann_v33_release',
-        title: 'Update Cuan v3.3: Cek Update & Apa yang Baru! ✨',
-        message: 'Sekarang Cuan dilengkapi notifikasi pembaruan otomatis dan menu Cek Pembaruan di tab Lainnya supaya kamu selalu tahu fitur terbaru.',
-        time: 'Baru saja'
-      },
-      {
-        id: 'ann_v32_release',
-        title: 'Update Cuan v3.2: Radar Anti-Boncos & Riwayat Per Hari! 🚀',
-        message: 'Sekarang Beranda dilengkapi Radar Anti-Boncos dengan countdown gajian, transaksi terbaru langsung di atas, riwayat dipisah per hari, serta input suara & scan struk OCR yang lebih sensitif.',
-        time: 'Info Rilis'
-      },
-      {
-        id: 'ann_welcome_cuan',
-        title: 'Selamat Datang di Cuan! 👋',
-        message: 'Catat pemasukan dan pengeluaran sesuai tanggal gajianmu. Gunakan Catat AI atau tahan tombol + untuk mencatat pakai suara.',
-        time: 'Info Aplikasi'
-      }
-    ];
+    const isSupabaseConfigured =
+      SUPABASE_CONFIG.url.startsWith('https://') &&
+      !SUPABASE_CONFIG.url.includes('YOUR_PROJECT_ID') &&
+      SUPABASE_CONFIG.anonKey &&
+      !SUPABASE_CONFIG.anonKey.includes('YOUR_SUPABASE_ANON_KEY');
 
-    let supabaseClient = null;
-    try {
-      if (
-        window.supabase &&
-        SUPABASE_CONFIG.url.startsWith('https://') &&
-        !SUPABASE_CONFIG.url.includes('YOUR_PROJECT_ID') &&
-        SUPABASE_CONFIG.anonKey &&
-        !SUPABASE_CONFIG.anonKey.includes('YOUR_SUPABASE')
-      ) {
-        supabaseClient = window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey, {
-          auth: {
-            persistSession: true,
-            autoRefreshToken: true,
-            detectSessionInUrl: true
-          }
-        });
-      }
-    } catch (err) {
-      console.warn('Supabase init skipped:', err);
-    }
+    const supabaseClient = isSupabaseConfigured && window.supabase
+      ? window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey)
+      : null;
 
     /*************************************************************************
-     * 2. IKON VEKTOR MONOKROM SENADA TEMA
+     * 2. TEMA WARNA, KONSTANTA IKON SVG & STATE UTAMA
      *************************************************************************/
-    const ICON_LIBRARY = {
+    const STORAGE_KEY = 'cuan_pwa_prod_state_v1';
+
+    const THEMES = {
+      teal: { name: 'Teal Utama', brand: '#127084', dark: '#0B4F5E', tint: '#E6F3F6', rgb: '18, 112, 132' },
+      emerald: { name: 'Emerald', brand: '#059669', dark: '#065F46', tint: '#ECFDF5', rgb: '5, 150, 105' },
+      indigo: { name: 'Indigo', brand: '#4F46E5', dark: '#312E81', tint: '#EEF2FF', rgb: '79, 70, 229' },
+      rose: { name: 'Rose', brand: '#E11D48', dark: '#881337', tint: '#FFF1F2', rgb: '225, 29, 72' },
+      amber: { name: 'Amber', brand: '#D97706', dark: '#78350F', tint: '#FFFBEB', rgb: '217, 119, 6' }
+    };
+
+    const ICON_PATHS = {
+      wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
       utensils: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
       coffee: '<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/>',
       car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
       bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
-      receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
-      gamepad: '<line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/><rect x="2" y="6" width="20" height="12" rx="2"/>',
+      bolt: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+      film: '<rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/>',
       heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
       home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
-      wallet: '<path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>',
+      gift: '<polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>',
       briefcase: '<rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
       trending: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
-      gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
       book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
-      plane: '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>',
+      sparkles: '<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>',
       smartphone: '<rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/>',
-      sparkles: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>'
+      receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>'
     };
 
-    const ICON_KEYS = Object.keys(ICON_LIBRARY);
+    const ICON_KEYS = Object.keys(ICON_PATHS);
 
-    function renderIcon(name, className = 'w-5 h-5') {
-      const inner = ICON_LIBRARY[name] || ICON_LIBRARY.wallet;
-      return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+    function renderIcon(key, cls = 'w-5 h-5') {
+      const path = ICON_PATHS[key] || ICON_PATHS.wallet;
+      return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
     }
 
-    const THEMES = {
-      teal: { name: 'Deep Teal', brand: '#127084', dark: '#0B4F5E', tint: '#E6F3F6', rgb: '18, 112, 132' },
-      emerald: { name: 'Emerald Mint', brand: '#0D7A5F', dark: '#064E3B', tint: '#E6F7F1', rgb: '13, 122, 95' },
-      indigo: { name: 'Royal Indigo', brand: '#3B4CCA', dark: '#232F8A', tint: '#ECEEFF', rgb: '59, 76, 202' },
-      rose: { name: 'Crimson Rose', brand: '#BE185D', dark: '#831843', tint: '#FCE7F3', rgb: '190, 24, 93' },
-      slate: { name: 'Carbon Slate', brand: '#334155', dark: '#0F172A', tint: '#F1F5F9', rgb: '51, 65, 85' }
-    };
-
-    /*************************************************************************
-     * 3. STATE APLIKASI & STORAGE
-     *************************************************************************/
-    const STORAGE_KEY = 'cuan_pwa_prod_state_v28';
-
     const DEFAULT_CATEGORIES = [
-      { id: 'cat_gaji', name: 'Gaji & Bonus', icon: 'wallet', type: 'income', budgetLimit: 0 },
-      { id: 'cat_freelance', name: 'Freelance / Sampingan', icon: 'trending', type: 'income', budgetLimit: 0 },
+      { id: 'cat_gaji', name: 'Gaji Bulanan', icon: 'wallet', type: 'income', budgetLimit: 0 },
+      { id: 'cat_freelance', name: 'Bonus & Side Hustle', icon: 'trending', type: 'income', budgetLimit: 0 },
       { id: 'cat_makan', name: 'Makan & Ngopi', icon: 'utensils', type: 'expense', budgetLimit: 1500000 },
-      { id: 'cat_transport', name: 'Transport & Ojol', icon: 'car', type: 'expense', budgetLimit: 600000 },
-      { id: 'cat_belanja', name: 'Belanja & Checkout', icon: 'bag', type: 'expense', budgetLimit: 800000 },
-      { id: 'cat_tagihan', name: 'Tagihan & Kuota', icon: 'receipt', type: 'expense', budgetLimit: 750000 },
-      { id: 'cat_hiburan', name: 'Hiburan & Nongkrong', icon: 'gamepad', type: 'expense', budgetLimit: 500000 }
+      { id: 'cat_transport', name: 'Transport & Bensin', icon: 'car', type: 'expense', budgetLimit: 600000 },
+      { id: 'cat_belanja', name: 'Belanja & Kebutuhan', icon: 'bag', type: 'expense', budgetLimit: 1000000 },
+      { id: 'cat_tagihan', name: 'Tagihan & Kuota', icon: 'bolt', type: 'expense', budgetLimit: 800000 },
+      { id: 'cat_hiburan', name: 'Hiburan & Nongkrong', icon: 'film', type: 'expense', budgetLimit: 500000 }
     ];
+
+    function getCurrentMonthKey() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function getTodayISO() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    function getCurrentTimeHHMM() {
+      const now = new Date();
+      return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function getYesterdayISO() {
+      const d = new Date();
+      d.setDate(d.getDate() - 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
 
     let appState = {
       userName: 'Sobat Cuan',
@@ -376,31 +371,37 @@
       hideBalance: false,
       defaultPayday: 25,
       monthlyPaydays: {},
-      selectedCycleKey: '',
+      selectedCycleKey: getCurrentMonthKey(),
       categories: JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)),
       transactions: [],
-      notifications: [],
-      seenAnnouncements: [],
-      reminderEnabled: false,
+      notifications: [
+        {
+          id: 'notif_welcome',
+          title: 'Selamat datang di Cuan! 🎉',
+          message: 'Atur tanggal gajianmu atau ketuk "Isi Data Contoh" untuk mencoba seluruh fitur.',
+          time: 'Baru saja',
+          read: false
+        }
+      ],
+      reminderEnabled: true,
       reminderTime: '20:00',
       lastReminderDate: ''
     };
 
     let activeTab = 'beranda';
     let currentUser = null;
-    let isSyncing = false;
     let syncTimeout = null;
-    let deferredInstallPrompt = null;
+    let deferredInstallPrompt = window.__deferredInstallPrompt || null;
     let swRegistration = null;
     let waitingWorker = null;
     let hasAvailableUpdate = false;
     let updateBannerDismissed = false;
-    let reportChartMode = 'daily';
+    let reportChartMode = 'category';
     let reportChartInstance = null;
 
     let currentModalType = null;
-    let txModalTab = 'manual';
     let editingTxId = null;
+    let txModalTab = 'ai';
     let txDraft = {
       type: 'expense',
       amount: '',
@@ -419,8 +420,8 @@
     let shouldKeepRecordingVoice = false;
     let speechRecognition = null;
     let scanPreviewData = null;
-    let isCameraActive = false;
     let cameraStream = null;
+    let isCameraActive = false;
     let cameraErrorMsg = '';
 
     let catModalTab = 'expense';
@@ -429,61 +430,74 @@
     let catFormIcon = 'utensils';
     let catFormLimit = '';
 
-    let paydayEditingMonth = '';
+    let paydayEditingMonth = getCurrentMonthKey();
     let applyAsDefaultPayday = false;
 
     let splitBillMode = 'equal';
     let splitEqualTotal = '';
-    let splitEqualTax = 10;
     let splitEqualPeople = 2;
-    let splitPeopleList = ['Aku', 'Teman 1', 'Teman 2'];
+    let splitEqualTax = 11;
+    let splitPeopleList = ['Aku', 'Teman 1'];
     let splitItems = [
-      { id: 'sb_1', name: 'Kopi Susu Gula Aren', price: 24000, assignedTo: 'Aku' },
-      { id: 'sb_2', name: 'Rice Bowl Chicken Katsu', price: 38000, assignedTo: 'Teman 1' }
+      { id: 'sb_1', name: 'Nasi Goreng Spesial', price: 38000, assignedTo: 'Aku' },
+      { id: 'sb_2', name: 'Es Kopi Susu', price: 24000, assignedTo: 'Teman 1' }
     ];
-    let splitItemTaxPercent = 10;
+    let splitItemTaxPercent = 11;
     let splitItemReceiptImg = '';
     let splitIsScanning = false;
 
     let authMode = 'login';
+    let authNameInput = '';
     let authEmailInput = '';
     let authPasswordInput = '';
-    let authNameInput = '';
-    let authAgreeTerms = false;
     let authShowPassword = false;
+    let authAgreeTerms = false;
     let forgotCooldownSec = 0;
     let forgotCooldownTimer = null;
 
     let txSearchQuery = '';
     let txTypeFilter = 'all';
+    let txViewMode = 'list';
+    let txCalendarMonthKey = '';
+    let txSelectedDate = '';
+    let itemSetOffset = 0;
 
     let tourStepIndex = 0;
 
     /*************************************************************************
-     * 4. UTILITAS TANGGAL, FORMAT RUPIAH & SIKLUS GAJIAN
+     * 3. UTILITAS FORMATTER, TANGGAL SIKLUS GAJIAN & STORAGE
      *************************************************************************/
-    function getTodayISO() {
-      const now = new Date();
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, '0');
-      const d = String(now.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
-    function getCurrentTimeHHMM() {
-      const now = new Date();
-      return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    function formatRupiah(num) {
+      const n = Math.round(Number(num) || 0);
+      const prefix = n < 0 ? '-Rp ' : 'Rp ';
+      return prefix + Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     }
 
-    function getYesterdayISO() {
-      const d = new Date();
-      d.setDate(d.getDate() - 1);
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    function formatThousands(val) {
+      const digits = String(val ?? '').replace(/\D/g, '');
+      if (!digits) return '';
+      return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     }
 
-    function getCurrentMonthKey() {
-      const now = new Date();
-      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    function parseRupiahDigits(val) {
+      return Number(String(val ?? '').replace(/\D/g, '')) || 0;
+    }
+
+    function getDefaultExpenseCatId() {
+      return appState.categories.find((c) => c.type === 'expense')?.id || 'cat_makan';
+    }
+
+    function getDefaultIncomeCatId() {
+      return appState.categories.find((c) => c.type === 'income')?.id || 'cat_gaji';
     }
 
     function shiftMonthKey(monthKey, delta) {
@@ -494,102 +508,65 @@
 
     function formatMonthLabel(monthKey) {
       const [y, m] = monthKey.split('-').map(Number);
-      const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-      return `${months[(m - 1 + 12) % 12]} ${y}`;
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      return `${months[(m - 1) % 12]} ${y}`;
     }
 
     function formatShortDate(isoStr) {
       if (!isoStr) return '';
       const [y, m, d] = isoStr.split('-').map(Number);
       const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-      return `${d} ${months[m - 1]} ${y}`;
-    }
-
-    function formatRupiah(num) {
-      const n = Math.round(Number(num) || 0);
-      const sign = n < 0 ? '-' : '';
-      return sign + 'Rp ' + Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    }
-
-    function formatThousands(val) {
-      const digits = String(val || '').replace(/\D/g, '');
-      if (!digits) return '';
-      return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    }
-
-    function parseRupiahDigits(val) {
-      return Number(String(val || '').replace(/\D/g, '')) || 0;
-    }
-
-    function escapeHtml(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+      return `${d} ${months[(m - 1) % 12]} ${y}`;
     }
 
     function getPaydayForMonth(monthKey) {
-      const custom = appState.monthlyPaydays && appState.monthlyPaydays[monthKey];
-      const day = Number(custom || appState.defaultPayday || 25);
-      const [y, m] = monthKey.split('-').map(Number);
-      const maxDay = new Date(y, m, 0).getDate();
+      const custom = appState.monthlyPaydays?.[monthKey];
+      return Number(custom) || Number(appState.defaultPayday) || 25;
+    }
+
+    function clampDayInMonth(year, month1Based, day) {
+      const maxDay = new Date(year, month1Based, 0).getDate();
       return Math.min(Math.max(1, day), maxDay);
     }
 
-    function getActiveCycleStartMonthKey() {
-      const today = new Date();
-      const thisMonthKey = getCurrentMonthKey();
-      const thisMonthPayday = getPaydayForMonth(thisMonthKey);
-      if (today.getDate() >= thisMonthPayday) {
-        return thisMonthKey;
-      }
-      return shiftMonthKey(thisMonthKey, -1);
-    }
-
-    function getCycleRange(startMonthKey) {
-      const key = startMonthKey || getActiveCycleStartMonthKey();
-      const [y, m] = key.split('-').map(Number);
-      const startDay = getPaydayForMonth(key);
+    function getCycleRange(monthKey) {
+      const [y, m] = monthKey.split('-').map(Number);
+      const startDay = clampDayInMonth(y, m, getPaydayForMonth(monthKey));
       const startDate = new Date(y, m - 1, startDay);
 
-      const nextKey = shiftMonthKey(key, 1);
+      const nextKey = shiftMonthKey(monthKey, 1);
       const [ny, nm] = nextKey.split('-').map(Number);
-      const nextPayday = getPaydayForMonth(nextKey);
+      const nextPayday = clampDayInMonth(ny, nm, getPaydayForMonth(nextKey));
       const endDate = new Date(ny, nm - 1, nextPayday - 1);
 
-      const toISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const toISO = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      const startISO = toISO(startDate);
+      const endISO = toISO(endDate);
+
       return {
-        monthKey: key,
-        startDay,
-        startISO: toISO(startDate),
-        endISO: toISO(endDate),
-        label: `${formatShortDate(toISO(startDate))} – ${formatShortDate(toISO(endDate))}`
+        monthKey,
+        startISO,
+        endISO,
+        label: `${formatShortDate(startISO)} – ${formatShortDate(endISO)}`
       };
     }
 
-    function getCycleOptions() {
-      const activeKey = getActiveCycleStartMonthKey();
-      return [
-        shiftMonthKey(activeKey, -2),
-        shiftMonthKey(activeKey, -1),
-        activeKey,
-        shiftMonthKey(activeKey, 1)
-      ].map((k) => {
-        const range = getCycleRange(k);
-        const tag = k === activeKey ? ' (Siklus Berjalan)' : '';
-        return { key: k, text: `${formatMonthLabel(k)}${tag} • ${range.label}` };
-      });
+    function detectActiveCycleForToday() {
+      const today = getTodayISO();
+      const cur = getCurrentMonthKey();
+      const prev = shiftMonthKey(cur, -1);
+      const curRange = getCycleRange(cur);
+      if (today >= curRange.startISO && today <= curRange.endISO) return cur;
+      const prevRange = getCycleRange(prev);
+      if (today >= prevRange.startISO && today <= prevRange.endISO) return prev;
+      return cur;
     }
 
-    function getCycleTransactions(cycleKey) {
-      const range = getCycleRange(cycleKey);
+    function getCycleTransactions(monthKey) {
+      const range = getCycleRange(monthKey);
       return appState.transactions.filter((tx) => tx.date >= range.startISO && tx.date <= range.endISO);
     }
 
-    /*************************************************************************
-     * 5. PERSISTENSI LOKAL, TEMA & SINKRONISASI SUPABASE
-     *************************************************************************/
     function applyTheme(themeKey) {
       const t = THEMES[themeKey] || THEMES.teal;
       document.documentElement.style.setProperty('--brand', t.brand);
@@ -608,118 +585,59 @@
           appState = {
             ...appState,
             ...parsed,
-            categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : appState.categories,
+            monthlyPaydays: parsed.monthlyPaydays || {},
+            categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)),
             transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
-            notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
-            seenAnnouncements: Array.isArray(parsed.seenAnnouncements) ? parsed.seenAnnouncements : [],
-            monthlyPaydays: parsed.monthlyPaydays || {}
+            notifications: Array.isArray(parsed.notifications) ? parsed.notifications : appState.notifications
           };
+        } else {
+          appState.selectedCycleKey = detectActiveCycleForToday();
         }
-      } catch (e) {
-        console.warn('Gagal membaca localStorage:', e);
-      }
-      if (!appState.selectedCycleKey) {
-        appState.selectedCycleKey = getActiveCycleStartMonthKey();
-      }
-      mergeDeveloperAnnouncements();
+      } catch (_) {}
       applyTheme(appState.theme);
     }
 
     function saveState() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-      } catch (e) {
-        console.warn('Storage penuh:', e);
-      }
+      } catch (_) {}
       if (currentUser && supabaseClient) {
         clearTimeout(syncTimeout);
         syncTimeout = setTimeout(() => {
-          syncToSupabase();
+          syncUserDataToSupabase();
         }, 800);
       }
     }
 
-    function mergeDeveloperAnnouncements() {
-      let added = false;
-      DEVELOPER_ANNOUNCEMENTS.forEach((ann) => {
-        if (!appState.seenAnnouncements.includes(ann.id)) {
-          appState.seenAnnouncements.push(ann.id);
-          appState.notifications.unshift({
-            id: ann.id,
-            title: ann.title,
-            message: ann.message,
-            time: ann.time,
-            read: false,
-            type: 'info'
-          });
-          added = true;
-        }
-      });
-      if (added) {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-        } catch (_) {}
-      }
-    }
-
-    function extractGoogleAvatar(user) {
-      if (!user) return '';
-      const meta = user.user_metadata || {};
-      if (meta.avatar_url) return meta.avatar_url;
-      if (meta.picture) return meta.picture;
-      if (Array.isArray(user.identities)) {
-        for (const idn of user.identities) {
-          const d = idn.identity_data || {};
-          if (d.avatar_url) return d.avatar_url;
-          if (d.picture) return d.picture;
-        }
-      }
-      return '';
-    }
-
-    function extractUserDisplayName(user) {
-      if (!user) return appState.userName || 'Sobat Cuan';
-      const meta = user.user_metadata || {};
-      return meta.full_name || meta.name || (user.email ? user.email.split('@')[0] : 'Sobat Cuan');
-    }
-
+    /*************************************************************************
+     * 4. SINKRONISASI SUPABASE & AUTH RECOVERY
+     *************************************************************************/
     async function initSupabaseSession() {
       if (!supabaseClient) return;
 
-      if (window.location.hash && window.location.hash.includes('type=recovery')) {
-        setTimeout(() => openAuthModal('recovery'), 250);
+      const hash = window.location.hash || '';
+      if (hash.includes('type=recovery')) {
+        setTimeout(() => {
+          authMode = 'recovery';
+          openAuthModal('recovery');
+        }, 300);
       }
 
-      const params = new URLSearchParams(window.location.search);
-      const oauthErr = params.get('error_description') || params.get('error');
-      if (oauthErr) {
-        showToast('Login Google gagal: ' + decodeURIComponent(oauthErr.replace(/\+/g, ' ')), 'error');
-        window.history.replaceState({}, document.title, window.location.pathname);
-      }
-
-      try {
-        const { data } = await supabaseClient.auth.getSession();
-        if (data && data.session && data.session.user) {
-          await handleAuthenticatedUser(data.session.user);
-        }
-      } catch (e) {
-        console.warn('Session check error:', e);
+      const { data } = await supabaseClient.auth.getSession();
+      if (data?.session?.user) {
+        await handleAuthenticatedUser(data.session.user);
       }
 
       supabaseClient.auth.onAuthStateChange(async (event, session) => {
         if (event === 'PASSWORD_RECOVERY') {
+          authMode = 'recovery';
           openAuthModal('recovery');
           return;
         }
-        if ((event === 'SIGNED_IN' || event === 'USER_UPDATED') && session && session.user) {
+        if (session?.user) {
           await handleAuthenticatedUser(session.user);
-        }
-        if (event === 'SIGNED_OUT') {
+        } else {
           currentUser = null;
-          appState.userEmail = '';
-          appState.userAvatar = '';
-          appState.userName = 'Sobat Cuan';
-          saveState();
           renderApp();
         }
       });
@@ -727,90 +645,55 @@
 
     async function handleAuthenticatedUser(user) {
       currentUser = user;
-      try {
-        const { data: fresh } = await supabaseClient.auth.getUser();
-        if (fresh && fresh.user) {
-          currentUser = fresh.user;
-        }
-      } catch (_) {}
+      const meta = user.user_metadata || {};
+      appState.userEmail = user.email || '';
+      appState.userAvatar = meta.avatar_url || meta.picture || '';
+      if (meta.full_name || meta.name) {
+        appState.userName = meta.full_name || meta.name;
+      } else if (user.email) {
+        appState.userName = user.email.split('@')[0];
+      }
 
-      const avatar = extractGoogleAvatar(currentUser);
-      const displayName = extractUserDisplayName(currentUser);
-      appState.userEmail = currentUser.email || '';
-      if (avatar) appState.userAvatar = avatar;
-      if (displayName) appState.userName = displayName;
-
-      await loadFromSupabase();
-      if (avatar) appState.userAvatar = avatar;
-      if (displayName) appState.userName = displayName;
+      await loadUserDataFromSupabase();
       saveState();
       renderApp();
     }
 
-    async function loadFromSupabase() {
+    async function loadUserDataFromSupabase() {
       if (!supabaseClient || !currentUser) return;
-      isSyncing = true;
-      renderApp();
-      try {
-        const { data, error } = await supabaseClient
-          .from('cuan_user_data')
-          .select('payload')
-          .eq('user_id', currentUser.id)
-          .maybeSingle();
+      const { data, error } = await supabaseClient
+        .from('cuan_user_data')
+        .select('payload')
+        .eq('user_id', currentUser.id)
+        .maybeSingle();
 
-        if (!error && data && data.payload) {
-          const p = data.payload;
-          if (Array.isArray(p.categories) && p.categories.length) appState.categories = p.categories;
-          if (Array.isArray(p.transactions)) appState.transactions = p.transactions;
-          if (p.defaultPayday) appState.defaultPayday = p.defaultPayday;
-          if (p.monthlyPaydays) appState.monthlyPaydays = p.monthlyPaydays;
-          if (p.theme) {
-            appState.theme = p.theme;
-            applyTheme(p.theme);
-          }
-          if (typeof p.reminderEnabled === 'boolean') appState.reminderEnabled = p.reminderEnabled;
-          if (p.reminderTime) appState.reminderTime = p.reminderTime;
-          if (p.userAvatar && !appState.userAvatar) appState.userAvatar = p.userAvatar;
-          mergeDeveloperAnnouncements();
-        } else if (!error && !data) {
-          await syncToSupabase();
-        }
-      } catch (e) {
-        console.warn('Load cloud error:', e);
-      } finally {
-        isSyncing = false;
+      if (!error && data?.payload && Object.keys(data.payload).length > 0) {
+        const p = data.payload;
+        appState = {
+          ...appState,
+          ...p,
+          userEmail: currentUser.email || p.userEmail || '',
+          userAvatar: appState.userAvatar || p.userAvatar || '',
+          categories: Array.isArray(p.categories) && p.categories.length ? p.categories : appState.categories,
+          transactions: Array.isArray(p.transactions) ? p.transactions : appState.transactions
+        };
+        applyTheme(appState.theme);
+      } else {
+        await syncUserDataToSupabase();
       }
     }
 
-    async function syncToSupabase() {
+    async function syncUserDataToSupabase() {
       if (!supabaseClient || !currentUser) return;
-      isSyncing = true;
-      try {
-        const payload = {
-          userName: appState.userName,
-          userAvatar: appState.userAvatar,
-          theme: appState.theme,
-          defaultPayday: appState.defaultPayday,
-          monthlyPaydays: appState.monthlyPaydays,
-          categories: appState.categories,
-          transactions: appState.transactions,
-          reminderEnabled: appState.reminderEnabled,
-          reminderTime: appState.reminderTime
-        };
-        await supabaseClient.from('cuan_user_data').upsert({
-          user_id: currentUser.id,
-          payload,
-          updated_at: new Date().toISOString()
-        });
-      } catch (e) {
-        console.warn('Sync cloud error:', e);
-      } finally {
-        isSyncing = false;
-      }
+      await supabaseClient.from('cuan_user_data').upsert({
+        user_id: currentUser.id,
+        payload: appState,
+        updated_at: new Date().toISOString()
+      });
     }
 
     /*************************************************************************
-     * 6. TOAST, KONFIRMASI & NOTIFIKASI BUDGET LIMIT
+     * 5. TOAST, DIALOG KONFIRMASI & ALARM LIMIT KATEGORI
      *************************************************************************/
     function showToast(message, type = 'info') {
       const container = document.getElementById('toast-container');
@@ -818,11 +701,11 @@
       const colors = {
         info: 'bg-slate-900 text-white',
         success: 'bg-emerald-600 text-white',
-        warning: 'bg-amber-500 text-white',
+        warning: 'bg-amber-500 text-slate-950',
         error: 'bg-rose-600 text-white'
       };
       const el = document.createElement('div');
-      el.className = `${colors[type] || colors.info} px-4 py-3 rounded-2xl shadow-xl text-xs font-semibold flex items-center justify-between gap-2 pointer-events-auto modal-sheet-enter`;
+      el.className = `${colors[type] || colors.info} px-4 py-3 rounded-2xl shadow-lg text-xs font-bold flex items-center justify-between gap-2 pointer-events-auto modal-sheet-enter`;
       el.innerHTML = `<span>${escapeHtml(message)}</span>`;
       container.appendChild(el);
       setTimeout(() => {
@@ -833,12 +716,11 @@
     }
 
     let confirmResolver = null;
-    function showConfirmDialog(title, message, okLabel = 'Ya, Hapus') {
+    function showConfirmDialog(title, message) {
       return new Promise((resolve) => {
         confirmResolver = resolve;
         document.getElementById('confirm-title').textContent = title;
         document.getElementById('confirm-message').textContent = message;
-        document.getElementById('confirm-ok-btn').textContent = okLabel;
         document.getElementById('confirm-backdrop').classList.remove('hidden');
       });
     }
@@ -853,199 +735,161 @@
 
     function addNotification(title, message, type = 'info') {
       appState.notifications.unshift({
-        id: 'notif_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        id: 'notif_' + Date.now(),
         title,
         message,
         time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
         read: false,
         type
       });
-      if (appState.notifications.length > 40) {
-        appState.notifications = appState.notifications.slice(0, 40);
-      }
+      if (appState.notifications.length > 30) appState.notifications.pop();
       saveState();
     }
 
     function checkCategoryBudgetAlert(categoryId) {
-      const cat = appState.categories.find((c) => c.id === categoryId);
-      if (!cat || cat.type !== 'expense' || !cat.budgetLimit || cat.budgetLimit <= 0) return;
+      const cat = appState.categories.find((c) => c.id === categoryId && c.type === 'expense');
+      if (!cat || !cat.budgetLimit || cat.budgetLimit <= 0) return;
 
-      const cycleTxs = getCycleTransactions(appState.selectedCycleKey);
-      const spent = cycleTxs
+      const txs = getCycleTransactions(appState.selectedCycleKey);
+      const spent = txs
         .filter((t) => t.type === 'expense' && t.categoryId === categoryId)
         .reduce((sum, t) => sum + Number(t.amount || 0), 0);
 
       const pct = Math.round((spent / cat.budgetLimit) * 100);
       if (pct >= 100) {
-        const msg = `Pos "${cat.name}" sudah mencapai ${pct}% (${formatRupiah(spent)} / ${formatRupiah(cat.budgetLimit)})!`;
-        showToast('🚨 Limit Jebol! ' + msg, 'error');
-        addNotification('🚨 Limit Pos Jebol: ' + cat.name, msg, 'error');
+        const msg = `Limit "${cat.name}" sudah tembus ${pct}% (${formatRupiah(spent)} / ${formatRupiah(cat.budgetLimit)}).`;
+        showToast(`🚨 Limit Jebol! ${msg}`, 'error');
+        addNotification('🚨 Limit Pos Jebol', msg, 'error');
       } else if (pct >= 80) {
-        const sisa = Math.max(0, cat.budgetLimit - spent);
-        const msg = `Pos "${cat.name}" terpakai ${pct}%. Sisa limit: ${formatRupiah(sisa)}.`;
-        showToast('⚠️ Lampu Kuning! ' + msg, 'warning');
-        addNotification('⚠️ Lampu Kuning: ' + cat.name, msg, 'warning');
+        const rem = Math.max(0, cat.budgetLimit - spent);
+        const msg = `Pos "${cat.name}" sudah terpakai ${pct}%. Sisa limit: ${formatRupiah(rem)}.`;
+        showToast(`⚠️ Lampu Kuning! ${msg}`, 'warning');
+        addNotification('⚠️ Lampu Kuning Limit Pos', msg, 'warning');
       }
     }
 
     /*************************************************************************
-     * 7. PARSER BAHASA ALAMI (CATAT AI & SUARA SENSITIF)
+     * 6. PARSER BAHASA NATURAL INDONESIA (SUARA & CATAT AI)
      *************************************************************************/
-    function convertIndonesianNumberWords(str) {
+    function indonesianWordsToNumber(text) {
+      let s = text.toLowerCase();
+      s = s.replace(/\bsetengah\s+juta\b/g, '500000');
+      s = s.replace(/\bsejuta\b/g, '1000000');
+      s = s.replace(/\bseratus\s+ribu\b/g, '100000');
+      s = s.replace(/\bseribu\b/g, '1000');
+      s = s.replace(/\bseceng\b/g, '1000');
+      s = s.replace(/\bgoceng\b/g, '5000');
+      s = s.replace(/\bceban\b/g, '10000');
+      s = s.replace(/\bgoban\b/g, '50000');
+      s = s.replace(/\bcepek\b/g, '100000');
+      s = s.replace(/\bgopek\b/g, '500000');
+
       const units = {
-        nol: 0, satu: 1, se: 1, dua: 2, tiga: 3, empat: 4,
-        lima: 5, enam: 6, tujuh: 7, delapan: 8, sembilan: 9
+        nol: 0, satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5,
+        enam: 6, tujuh: 7, delapan: 8, sembilan: 9, sepuluh: 10, sebelas: 11
       };
 
-      const parseBelowThousand = (phrase) => {
-        const tokens = phrase.trim().split(/\s+/).filter(Boolean);
-        let total = 0;
-        let current = 0;
-        let matchedAny = false;
-
-        for (let i = 0; i < tokens.length; i++) {
-          const w = tokens[i];
-          if (w === 'seratus') {
-            current += 100;
-            matchedAny = true;
-          } else if (w === 'sepuluh') {
-            current += 10;
-            matchedAny = true;
-          } else if (w === 'sebelas') {
-            current += 11;
-            matchedAny = true;
-          } else if (w === 'setengah') {
-            current += 0.5;
-            matchedAny = true;
-          } else if (w === 'ratus') {
-            current = (current || 1) * 100;
-            matchedAny = true;
-          } else if (w === 'puluh') {
-            current = (current || 1) * 10;
-            matchedAny = true;
-          } else if (w === 'belas') {
-            current = (current || 1) + 10;
-            matchedAny = true;
-          } else if (units[w] !== undefined && w !== 'se') {
-            current += units[w];
-            matchedAny = true;
-          }
-        }
-        total += current;
-        return matchedAny ? total : null;
-      };
-
-      let out = str
-        .replace(/\bsetengah\s+juta\b/g, '500000')
-        .replace(/\bsejuta\b/g, '1000000')
-        .replace(/\bseribu\b/g, '1000')
-        .replace(/\bseceng\b/g, '1000')
-        .replace(/\bgoceng\b/g, '5000')
-        .replace(/\bceban\b/g, '10000')
-        .replace(/\bgoban\b/g, '50000')
-        .replace(/\bcepek\b/g, '100000')
-        .replace(/\bgopek\b/g, '500000');
-
-      const numWordPattern = '(?:seratus|sepuluh|sebelas|setengah|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|ratus|puluh|belas)';
-      const jutaRe = new RegExp(`((?:${numWordPattern}\\s*)+)\\s*juta\\b`, 'g');
-      out = out.replace(jutaRe, (_, grp) => {
-        const val = parseBelowThousand(grp);
-        return val !== null ? String(Math.round(val * 1000000)) : _;
+      s = s.replace(/\b(dua|tiga|empat|lima|enam|tujuh|delapan|sembilan)\s+belas\b/g, (_, u) => String(units[u] + 10));
+      s = s.replace(/\b(dua|tiga|empat|lima|enam|tujuh|delapan|sembilan)\s+puluh(?:\s+(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan))?\b/g, (_, p, u) => {
+        return String(units[p] * 10 + (u ? units[u] : 0));
       });
-
-      const ribuRe = new RegExp(`((?:${numWordPattern}\\s*)+)\\s*(?:ribu|rb)\\b`, 'g');
-      out = out.replace(ribuRe, (_, grp) => {
-        const val = parseBelowThousand(grp);
-        return val !== null ? String(Math.round(val * 1000)) : _;
+      s = s.replace(/\b(seratus|(?:dua|tiga|empat|lima|enam|tujuh|delapan|sembilan)\s+ratus)(?:\s+(\d+))?\b/g, (_, r, rest) => {
+        let base = r === 'seratus' ? 100 : units[r.split(' ')[0]] * 100;
+        return String(base + (rest ? Number(rest) : 0));
       });
-
-      return out;
+      s = s.replace(/\b(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas)\s+(ribu|rb|juta|jt)\b/g, (_, u, mult) => {
+        const factor = mult.startsWith('j') ? 1000000 : 1000;
+        return String(units[u] * factor);
+      });
+      return s;
     }
 
-    function detectNaturalDateAndTime(text) {
-      let detectedDate = getTodayISO();
-      let detectedTime = getCurrentTimeHHMM();
+    function guessCategoryFromText(text, type) {
+      const t = text.toLowerCase();
+      if (type === 'income') {
+        if (/\b(gaji|payroll|upah)\b/.test(t)) return appState.categories.find((c) => c.id === 'cat_gaji')?.id || getDefaultIncomeCatId();
+        return appState.categories.find((c) => c.id === 'cat_freelance')?.id || getDefaultIncomeCatId();
+      }
+      if (/\b(kopi|makan|sarapan|siang|malam|ayam|bakso|mie|nasi|warteg|minum|jajan|snack|boba|teh|geprek)\b/.test(t)) {
+        return appState.categories.find((c) => c.id === 'cat_makan')?.id || getDefaultExpenseCatId();
+      }
+      if (/\b(ojol|gojek|grab|bensin|pertalite|pertamax|parkir|tol|kereta|krl|mrt|bus|transjakarta)\b/.test(t)) {
+        return appState.categories.find((c) => c.id === 'cat_transport')?.id || getDefaultExpenseCatId();
+      }
+      if (/\b(listrik|token|kuota|pulsa|wifi|internet|air|pdam|bpjs|tagihan)\b/.test(t)) {
+        return appState.categories.find((c) => c.id === 'cat_tagihan')?.id || getDefaultExpenseCatId();
+      }
+      if (/\b(nonton|bioskop|game|netflix|spotify|konser|nongkrong|healing)\b/.test(t)) {
+        return appState.categories.find((c) => c.id === 'cat_hiburan')?.id || getDefaultExpenseCatId();
+      }
+      return appState.categories.find((c) => c.id === 'cat_belanja')?.id || getDefaultExpenseCatId();
+    }
 
-      if (/\bkemarin\b/i.test(text)) {
-        detectedDate = getYesterdayISO();
+    function extractDateFromSegment(segment) {
+      const lower = segment.toLowerCase();
+      let date = getTodayISO();
+      let cleaned = segment;
+
+      if (/\bkemarin\s+lusa\b/.test(lower)) {
+        const d = new Date();
+        d.setDate(d.getDate() - 2);
+        date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        cleaned = cleaned.replace(/\bkemarin\s+lusa\b/gi, '');
+      } else if (/\bkemarin\b/.test(lower)) {
+        date = getYesterdayISO();
+        cleaned = cleaned.replace(/\bkemarin\b/gi, '');
+      } else if (/\bhari\s+ini\b/.test(lower)) {
+        cleaned = cleaned.replace(/\bhari\s+ini\b/gi, '');
       } else {
-        const tglMatch = text.match(/\b(?:tanggal|tgl)\s+(\d{1,2})\b/i);
+        const tglMatch = lower.match(/\btanggal\s+(\d{1,2})\b/);
         if (tglMatch) {
-          const day = Math.min(31, Math.max(1, Number(tglMatch[1])));
+          const dayNum = Math.min(31, Math.max(1, Number(tglMatch[1])));
           const now = new Date();
-          const maxD = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-          detectedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(Math.min(day, maxD)).padStart(2, '0')}`;
+          date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+          cleaned = cleaned.replace(/\btanggal\s+\d{1,2}\b/gi, '');
         }
       }
-
-      const jamMatch = text.match(/\b(?:jam|pukul)\s+(\d{1,2})(?:[:.](\d{2}))?\b/i);
-      if (jamMatch) {
-        let hh = Math.min(23, Math.max(0, Number(jamMatch[1])));
-        const mm = jamMatch[2] ? Math.min(59, Number(jamMatch[2])) : 0;
-        if (/\bmalam\b/i.test(text) && hh >= 1 && hh <= 11) hh += 12;
-        if (/\bsore\b/i.test(text) && hh >= 1 && hh <= 6) hh += 12;
-        detectedTime = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-      } else if (/\btadi\s+pagi\b/i.test(text)) {
-        detectedTime = '08:00';
-      } else if (/\btadi\s+siang\b/i.test(text)) {
-        detectedTime = '12:30';
-      } else if (/\btadi\s+sore\b/i.test(text)) {
-        detectedTime = '16:30';
-      } else if (/\btadi\s+malam\b/i.test(text)) {
-        detectedTime = '20:00';
-      }
-
-      return { date: detectedDate, time: detectedTime };
+      return { date, cleanedText: cleaned.trim() };
     }
 
     function parseNaturalLanguageTransactions(rawText) {
-      const text = String(rawText || '').trim();
-      if (!text) return [];
-
-      const dtInfo = detectNaturalDateAndTime(text);
-
-      let normalized = convertIndonesianNumberWords(text.toLowerCase())
-        .replace(/(\d+(?:[.,]\d+)?)\s*(?:jt|juta)\b/g, (_, n) => String(Math.round(parseFloat(n.replace(',', '.')) * 1000000)))
-        .replace(/(\d+(?:[.,]\d+)?)\s*(?:rb|ribu|k)\b/g, (_, n) => String(Math.round(parseFloat(n.replace(',', '.')) * 1000)))
-        .replace(/(\d+)\s+setengah\b/g, (_, n) => String(Number(n) >= 1000 ? Number(n) + 500 : Math.round((Number(n) + 0.5) * 1000)));
-
-      const chunks = normalized
-        .split(/(?:,|\bdan\b|\bsama\b|\bterus\b|\blalu\b|\bhabis itu\b|\n)/i)
+      if (!rawText || !rawText.trim()) return [];
+      const segments = rawText
+        .split(/(?:,|\n|\b(?:dan|sama|terus|lalu|serta)\b)/i)
         .map((s) => s.trim())
         .filter(Boolean);
 
       const results = [];
-      chunks.forEach((chunk) => {
-        const chunkDt = detectNaturalDateAndTime(chunk);
-        const cleanedChunk = chunk
-          .replace(/\b(?:tanggal|tgl)\s+\d{1,2}\b/gi, '')
-          .replace(/\b(?:jam|pukul)\s+\d{1,2}(?:[:.]\d{2})?\b/gi, '');
+      let inheritedDate = getTodayISO();
 
-        const numMatch = cleanedChunk.match(/(\d[\d.]*)/);
-        if (!numMatch) return;
-        let amount = parseRupiahDigits(numMatch[1]);
-        if (amount > 0 && amount < 500 && !/\b(?:rp|rupiah)\b/i.test(cleanedChunk)) {
-          amount = amount * 1000;
+      segments.forEach((seg) => {
+        const dateInfo = extractDateFromSegment(seg);
+        if (dateInfo.date !== getTodayISO() || /\bhari\s+ini\b/i.test(seg)) {
+          inheritedDate = dateInfo.date;
         }
+        const normalized = indonesianWordsToNumber(dateInfo.cleanedText);
+        const amountMatch = normalized.match(/(\d+(?:[.,]\d+)?)\s*(jt|juta|rb|ribu|k)?\b/i);
+        if (!amountMatch) return;
+
+        let numVal = Number(amountMatch[1].replace(/\./g, '').replace(',', '.'));
+        const suffix = (amountMatch[2] || '').toLowerCase();
+        if (suffix === 'jt' || suffix === 'juta') numVal *= 1000000;
+        else if (suffix === 'rb' || suffix === 'ribu' || suffix === 'k') numVal *= 1000;
+
+        const amount = Math.round(numVal);
         if (amount <= 0) return;
 
-        let note = cleanedChunk
-          .replace(numMatch[0], '')
-          .replace(/\b(?:rp|rupiah|beli|bayar|buat|untuk|habis|keluar|dapat|dapet|kemarin|tadi\s+(?:pagi|siang|sore|malam)|seharga|total)\b/gi, '')
-          .replace(/\s+/g, ' ')
-          .trim();
-        note = note ? note.charAt(0).toUpperCase() + note.slice(1) : 'Transaksi Cepat';
-
-        const isIncome = /\b(?:gaji|gajian|bonus|thr|transfer masuk|pemasukan|freelance|fee|untung|cuan masuk|refund|dikasih)\b/i.test(chunk);
+        const isIncome = /\b(gaji|gajian|bonus|dapat|dikasih|transfer\s+masuk|pemasukan|cuan\s+masuk|jual|freelance)\b/i.test(normalized);
         const type = isIncome ? 'income' : 'expense';
-        const categoryId = guessCategoryFromText(chunk, type);
+        const noteRaw = normalized.replace(amountMatch[0], '').replace(/\b(rp|rupiah|buat|untuk|beli|bayar|naik)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+        const note = noteRaw ? noteRaw.charAt(0).toUpperCase() + noteRaw.slice(1) : (isIncome ? 'Pemasukan' : 'Pengeluaran');
 
         results.push({
           type,
           amount,
-          categoryId,
-          date: chunkDt.date !== getTodayISO() ? chunkDt.date : dtInfo.date,
-          time: chunkDt.time !== getCurrentTimeHHMM() ? chunkDt.time : dtInfo.time,
+          categoryId: guessCategoryFromText(normalized, type),
+          date: inheritedDate,
+          time: getCurrentTimeHHMM(),
           note
         });
       });
@@ -1053,39 +897,8 @@
       return results;
     }
 
-    function guessCategoryFromText(text, type) {
-      const t = text.toLowerCase();
-      if (type === 'income') {
-        if (/freelance|project|proyek|sampingan|komisi/.test(t)) {
-          return appState.categories.find((c) => c.id === 'cat_freelance')?.id || appState.categories.find((c) => c.type === 'income')?.id;
-        }
-        return appState.categories.find((c) => c.id === 'cat_gaji')?.id || appState.categories.find((c) => c.type === 'income')?.id;
-      }
-
-      if (/kopi|es|makan|nasi|mie|ayam|bakso|geprek|sarapan|siang|malam|jajan|boba|teh|warteg|cafe|resto/.test(t)) {
-        return appState.categories.find((c) => c.id === 'cat_makan')?.id || getDefaultExpenseCatId();
-      }
-      if (/ojol|gojek|grab|maxim|bensin|pertalite|pertamax|parkir|tol|kereta|krl|mrt|bus|transjakarta/.test(t)) {
-        return appState.categories.find((c) => c.id === 'cat_transport')?.id || getDefaultExpenseCatId();
-      }
-      if (/belanja|shopee|tokped|tokopedia|lazada|tiktok|baju|skincare|indomaret|alfamart|supermarket/.test(t)) {
-        return appState.categories.find((c) => c.id === 'cat_belanja')?.id || getDefaultExpenseCatId();
-      }
-      if (/listrik|pln|air|pdam|wifi|internet|kuota|pulsa|cicilan|kos|kontrakan|tagihan/.test(t)) {
-        return appState.categories.find((c) => c.id === 'cat_tagihan')?.id || getDefaultExpenseCatId();
-      }
-      if (/bioskop|nonton|netflix|spotify|game|karaoke|nongkrong|konser/.test(t)) {
-        return appState.categories.find((c) => c.id === 'cat_hiburan')?.id || getDefaultExpenseCatId();
-      }
-      return getDefaultExpenseCatId();
-    }
-
-    function getDefaultExpenseCatId() {
-      return appState.categories.find((c) => c.type === 'expense')?.id || appState.categories[0]?.id || 'cat_makan';
-    }
-
     /*************************************************************************
-     * 8. KOMPRESI GAMBAR STRUK (CLIENT-SIDE CANVAS)
+     * 7. KOMPRESI GAMBAR CLIENT-SIDE
      *************************************************************************/
     function compressImageFile(file, maxWidth = 720, quality = 0.72) {
       return new Promise((resolve, reject) => {
@@ -1110,42 +923,25 @@
     }
 
     /*************************************************************************
-     * 9. RENDER UTAMA & NAVIGASI TAB
+     * 8. RENDER NAVIGASI BAWAH & RENDER ROUTER UTAMA
      *************************************************************************/
-    function renderAvatarHTML(sizeClass = 'w-10 h-10', textClass = 'text-sm') {
-      const initial = (appState.userName || 'S').trim().charAt(0).toUpperCase();
-      if (appState.userAvatar) {
-        return `
-          <div class="${sizeClass} rounded-full overflow-hidden bg-white/20 ring-2 ring-white/40 shrink-0 flex items-center justify-center">
-            <img src="${escapeHtml(appState.userAvatar)}" alt="Avatar" referrerpolicy="no-referrer"
-              class="w-full h-full object-cover"
-              onerror="this.parentElement.innerHTML='<span class=\\'${textClass} font-extrabold text-white\\'>${escapeHtml(initial)}</span>'" />
-          </div>
-        `;
-      }
-      return `
-        <div class="${sizeClass} rounded-full bg-white/20 ring-2 ring-white/35 shrink-0 flex items-center justify-center ${textClass} font-extrabold text-white">
-          ${escapeHtml(initial)}
-        </div>
-      `;
-    }
-
-    function updateNavIcons() {
-      const navDefs = {
+    function renderBottomNavIcons() {
+      const icons = {
         beranda: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
         transaksi: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
         laporan: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
         lainnya: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>'
       };
-      Object.entries(navDefs).forEach(([tab, paths]) => {
-        const el = document.getElementById(`nav-icon-${tab}`);
+
+      Object.keys(icons).forEach((tabKey) => {
+        const el = document.getElementById(`nav-icon-${tabKey}`);
         if (el) {
-          el.innerHTML = `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+          el.innerHTML = `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">${icons[tabKey]}</svg>`;
         }
       });
 
       document.querySelectorAll('.nav-btn').forEach((btn) => {
-        const isActive = btn.dataset.tab === activeTab;
+        const isActive = btn.getAttribute('data-tab') === activeTab;
         btn.classList.toggle('brand-text', isActive);
         btn.classList.toggle('text-slate-400', !isActive);
       });
@@ -1158,7 +954,7 @@
     }
 
     function renderApp() {
-      updateNavIcons();
+      renderBottomNavIcons();
       renderUpdateBanner();
       const main = document.getElementById('main-content');
       if (!main) return;
@@ -1169,389 +965,42 @@
         main.innerHTML = renderTransaksiView();
       } else if (activeTab === 'laporan') {
         main.innerHTML = renderLaporanView();
-        setTimeout(initOrUpdateReportChart, 20);
+        setTimeout(() => initOrUpdateReportChart(), 20);
       } else if (activeTab === 'lainnya') {
         main.innerHTML = renderLainnyaView();
       }
     }
 
     /*************************************************************************
-     * 10. VIEW 1: BERANDA (RADAR ANTI-BONCOS + CATATAN DI ATAS KATEGORI)
+     * 9. HELPER AVATAR PROFIL & ROW TRANSAKSI
      *************************************************************************/
-    function buildCycleReminderCardHTML(cycleRange, income, expense, balance) {
-      const activeCycleKey = getActiveCycleStartMonthKey();
-      const isCurrentCycle = cycleRange.monthKey === activeCycleKey;
-
-      const totalBudgetLimit = appState.categories
-        .filter((c) => c.type === 'expense')
-        .reduce((sum, c) => sum + Number(c.budgetLimit || 0), 0);
-
-      const referenceCap = income > 0 ? income : totalBudgetLimit;
-      const usedPct = referenceCap > 0 ? Math.round((expense / referenceCap) * 100) : 0;
-
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const [ey, em, ed] = cycleRange.endISO.split('-').map(Number);
-      const nextPaydayDate = new Date(ey, em - 1, ed + 1);
-      nextPaydayDate.setHours(0, 0, 0, 0);
-      const daysToPayday = Math.max(1, Math.ceil((nextPaydayDate - today) / 86400000));
-      const dailySafeAllowance = balance > 0 ? Math.floor(balance / daysToPayday) : 0;
-
-      if (!isCurrentCycle) {
-        return `
-          <section class="px-4 mt-3.5">
-            <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-100">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-extrabold text-slate-900">Recap Siklus Ini</span>
-                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold brand-tint-bg brand-text">
-                  ${referenceCap > 0 ? `Kepake ${usedPct}%` : 'Arsip Siklus'}
-                </span>
-              </div>
-              <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                ${referenceCap > 0
-                  ? `Di siklus ini pengeluaranmu tembus <strong>${usedPct}%</strong> (${formatRupiah(expense)}) dengan sisa akhir <strong>${formatRupiah(balance)}</strong>.`
-                  : `Total pengeluaran di siklus arsip ini tercatat sebesar <strong>${formatRupiah(expense)}</strong>.`}
-              </p>
-            </div>
-          </section>
-        `;
+    function renderAvatarHTML(sizeCls = 'w-9 h-9', textCls = 'text-xs') {
+      if (currentUser && appState.userAvatar) {
+        return `<img src="${escapeHtml(appState.userAvatar)}" alt="Profil" referrerpolicy="no-referrer" class="${sizeCls} rounded-full object-cover border border-white/40 shrink-0" />`;
       }
-
-      let badgeText = 'Chill Mode';
-      let badgeClass = 'bg-emerald-100 text-emerald-700';
-      let barClass = 'bg-emerald-500';
-      let vibeMessage = '';
-
-      if (referenceCap <= 0) {
-        badgeText = `${daysToPayday} Hari ke Gajian`;
-        badgeClass = 'brand-tint-bg brand-text';
-        barClass = 'brand-bg';
-        vibeMessage = `Gajian berikutnya tinggal <strong>${daysToPayday} hari lagi</strong>. Catat pemasukan atau atur limit pos biar radar anti-boncos makin akurat!`;
-      } else if (usedPct > 100) {
-        badgeText = `Over ${usedPct}% 🚨`;
-        badgeClass = 'bg-rose-100 text-rose-700';
-        barClass = 'bg-rose-500';
-        vibeMessage = `Waduh bestie, pengeluaran udah tembus <strong>${usedPct}%</strong>! Gajian masih <strong>${daysToPayday} hari lagi</strong>, yuk rem total jajan non-darurat dulu.`;
-      } else if (usedPct >= 80) {
-        badgeText = `Tanggal Tua • ${usedPct}%`;
-        badgeClass = 'bg-rose-100 text-rose-700';
-        barClass = 'bg-rose-500';
-        vibeMessage = `Mode hemat aktif! Pengeluaran udah tembus <strong>${usedPct}%</strong>, padahal gajian tinggal <strong>${daysToPayday} hari lagi</strong>.${dailySafeAllowance > 0 ? ` Jatah aman maksimal <strong>${formatRupiah(dailySafeAllowance)}/hari</strong> ya!` : ''}`;
-      } else if (usedPct >= 50) {
-        badgeText = `Mulai Rem • ${usedPct}%`;
-        badgeClass = 'bg-amber-100 text-amber-700';
-        barClass = 'bg-amber-500';
-        vibeMessage = `Gas tipis-tipis aja ya! Pengeluaran udah kepake <strong>${usedPct}%</strong> dan gajian masih <strong>${daysToPayday} hari lagi</strong>.${dailySafeAllowance > 0 ? ` Sisa jatah aman: <strong>${formatRupiah(dailySafeAllowance)}/hari</strong>.` : ''}`;
-      } else {
-        badgeText = `Cuan Aman • ${usedPct}%`;
-        badgeClass = 'bg-emerald-100 text-emerald-700';
-        barClass = 'bg-emerald-500';
-        vibeMessage = `Santai dulu, dompet masih aman! Baru kepake <strong>${usedPct}%</strong> dan gajian <strong>${daysToPayday} hari lagi</strong>.${dailySafeAllowance > 0 ? ` Jatah aman jajanmu sekitar <strong>${formatRupiah(dailySafeAllowance)}/hari</strong>.` : ''}`;
-      }
-
-      return `
-        <section class="px-4 mt-3.5">
-          <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-100">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <span class="w-7 h-7 rounded-xl brand-tint-bg brand-text flex items-center justify-center shrink-0">
-                  ${renderIcon('trending', 'w-4 h-4')}
-                </span>
-                <h2 class="text-xs font-extrabold text-slate-900">Radar Anti-Boncos</h2>
-              </div>
-              <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${badgeClass}">
-                ${badgeText}
-              </span>
-            </div>
-
-            <p class="text-xs text-slate-600 mt-2 leading-relaxed">${vibeMessage}</p>
-
-            ${referenceCap > 0 ? `
-              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden mt-2.5">
-                <div class="h-full ${barClass} rounded-full transition-all duration-300" style="width: ${Math.min(100, usedPct)}%"></div>
-              </div>
-            ` : ''}
-
-            <div class="flex items-center justify-between text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-100">
-              <span>Hitung mundur gajian: <strong class="text-slate-800">${daysToPayday} hari lagi</strong></span>
-              ${dailySafeAllowance > 0 ? `<span>Aman: <strong class="brand-text">${formatRupiah(dailySafeAllowance)}/hr</strong></span>` : ''}
-            </div>
-          </div>
-        </section>
-      `;
-    }
-
-    function renderBerandaView() {
-      const cycleRange = getCycleRange(appState.selectedCycleKey);
-      const cycleOptions = getCycleOptions();
-      const txs = getCycleTransactions(appState.selectedCycleKey);
-
-      const income = txs.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount || 0), 0);
-      const expense = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
-      const balance = income - expense;
-
-      const unreadCount = appState.notifications.filter((n) => !n.read).length;
-      const expenseCats = appState.categories.filter((c) => c.type === 'expense');
-      const recentTxs = [...txs]
-        .sort((a, b) => (b.date + ' ' + (b.time || '00:00') + ' ' + (b.id || '')).localeCompare(a.date + ' ' + (a.time || '00:00') + ' ' + (a.id || '')))
-        .slice(0, 5);
-
-      const showInstallBanner = !window.matchMedia('(display-mode: standalone)').matches && !sessionStorage.getItem('hide_pwa_banner');
-
-      return `
-        <section class="hero-gradient text-white pt-5 pb-16 px-5 rounded-b-[32px] shadow-md relative">
-          <div class="flex items-center justify-between gap-2">
-            <button type="button" onclick="openProfileOrAuthModal()" class="flex items-center gap-2.5 text-left min-w-0 group">
-              ${renderAvatarHTML('w-10 h-10', 'text-sm')}
-              <div class="min-w-0">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-xs font-bold truncate max-w-[135px]">${escapeHtml(currentUser ? appState.userName : 'Akun Tamu')}</span>
-                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${currentUser ? 'bg-emerald-400/25 text-emerald-100' : 'bg-white/15 text-white/90'}">
-                    ${currentUser ? '☁️ Tersinkron' : '📱 Simulasi'}
-                  </span>
-                </div>
-                <p class="text-[11px] text-white/75 truncate">${currentUser ? escapeHtml(appState.userEmail) : 'Ketuk untuk masuk / sinkron'}</p>
-              </div>
-            </button>
-
-            <div class="flex items-center gap-2 shrink-0">
-              <button type="button" id="tour-btn-help" onclick="startSpotlightTour()" aria-label="Panduan Fitur"
-                class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white font-extrabold text-sm transition">
-                ?
-              </button>
-              <button type="button" onclick="openNotificationsModal()" aria-label="Notifikasi"
-                class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white relative transition">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
-                </svg>
-                ${unreadCount > 0 ? `<span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-white/40">${unreadCount}</span>` : ''}
-              </button>
-            </div>
-          </div>
-
-          <div class="mt-4" id="tour-target-cycle">
-            <p class="text-xs text-white/80 font-medium">Yo, ${escapeHtml(appState.userName)} 👋</p>
-            <div class="flex items-center gap-2 mt-1.5 overflow-x-auto no-scrollbar pb-0.5">
-              <select onchange="changeSelectedCycle(this.value)" aria-label="Pilih Siklus Gajian"
-                class="bg-white/15 text-white text-xs font-bold rounded-xl px-3 py-1.5 border border-white/20 outline-none max-w-[215px] truncate">
-                ${cycleOptions.map((o) => `<option value="${o.key}" class="text-slate-900" ${o.key === cycleRange.monthKey ? 'selected' : ''}>${escapeHtml(o.text)}</option>`).join('')}
-              </select>
-
-              <button type="button" onclick="openPaydayModal()"
-                class="shrink-0 bg-white/15 hover:bg-white/25 border border-white/20 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-white flex items-center gap-1 transition">
-                <span>Tgl Gajian: ${cycleRange.startDay}</span>
-              </button>
-
-              <button type="button" onclick="openCategoryModal('expense')"
-                class="shrink-0 bg-white/15 hover:bg-white/25 border border-white/20 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-white transition">
-                Limit Pos
-              </button>
-            </div>
-            <p class="text-[11px] text-white/75 mt-1.5">Periode aktif: <strong class="text-white">${escapeHtml(cycleRange.label)}</strong></p>
-          </div>
-
-          <div class="mt-4">
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-medium text-white/80">Sisa Cuan Siklus Ini</span>
-              <button type="button" onclick="toggleHideBalance()" aria-label="Sembunyikan Saldo" class="text-white/80 hover:text-white">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  ${appState.hideBalance
-                    ? '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>'
-                    : '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'}
-                </svg>
-              </button>
-            </div>
-            <div class="text-3xl font-extrabold tracking-tight mt-0.5">
-              ${appState.hideBalance ? 'Rp ••••••••' : formatRupiah(balance)}
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3 mt-4">
-            <div class="bg-white/12 backdrop-blur-sm border border-white/15 rounded-2xl p-3">
-              <div class="flex items-center gap-1.5 text-emerald-200 text-[11px] font-bold">
-                <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Cuan Masuk
-              </div>
-              <div class="text-sm font-extrabold text-white mt-1 truncate">
-                ${appState.hideBalance ? 'Rp ••••••' : formatRupiah(income)}
-              </div>
-            </div>
-
-            <div class="bg-white/12 backdrop-blur-sm border border-white/15 rounded-2xl p-3">
-              <div class="flex items-center gap-1.5 text-rose-200 text-[11px] font-bold">
-                <span class="w-2 h-2 rounded-full bg-rose-400"></span> Cuan Keluar
-              </div>
-              <div class="text-sm font-extrabold text-white mt-1 truncate">
-                ${appState.hideBalance ? 'Rp ••••••' : formatRupiah(expense)}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Floating Quick Action Card (5 Fitur Utama) -->
-        <section class="px-4 -mt-10 relative z-10" id="tour-target-quick">
-          <div class="bg-white rounded-3xl p-3.5 shadow-md border border-slate-100 grid grid-cols-5 gap-1 text-center">
-            <button type="button" onclick="openTransactionModal('voice')" class="flex flex-col items-center gap-1.5 py-1.5 rounded-2xl hover:bg-slate-50 active:scale-95 transition">
-              <span class="w-10 h-10 rounded-2xl brand-tint-bg brand-text flex items-center justify-center">
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
-              </span>
-              <span class="text-[10px] font-bold text-slate-700 leading-tight">Suara</span>
-            </button>
-
-            <button type="button" onclick="openTransactionModal('ai')" class="flex flex-col items-center gap-1.5 py-1.5 rounded-2xl hover:bg-slate-50 active:scale-95 transition">
-              <span class="w-10 h-10 rounded-2xl brand-tint-bg brand-text flex items-center justify-center">
-                ${renderIcon('sparkles', 'w-5 h-5')}
-              </span>
-              <span class="text-[10px] font-bold text-slate-700 leading-tight">Catat AI</span>
-            </button>
-
-            <button type="button" onclick="openTransactionModal('scan')" class="flex flex-col items-center gap-1.5 py-1.5 rounded-2xl hover:bg-slate-50 active:scale-95 transition">
-              <span class="w-10 h-10 rounded-2xl brand-tint-bg brand-text flex items-center justify-center">
-                ${renderIcon('receipt', 'w-5 h-5')}
-              </span>
-              <span class="text-[10px] font-bold text-slate-700 leading-tight">Scan Struk</span>
-            </button>
-
-            <button type="button" onclick="openSplitBillModal()" class="flex flex-col items-center gap-1.5 py-1.5 rounded-2xl hover:bg-slate-50 active:scale-95 transition">
-              <span class="w-10 h-10 rounded-2xl brand-tint-bg brand-text flex items-center justify-center">
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-              </span>
-              <span class="text-[10px] font-bold text-slate-700 leading-tight">Split Bill</span>
-            </button>
-
-            <button type="button" onclick="openProfileOrAuthModal()" class="flex flex-col items-center gap-1.5 py-1.5 rounded-2xl hover:bg-slate-50 active:scale-95 transition">
-              <span class="w-10 h-10 rounded-2xl brand-tint-bg brand-text flex items-center justify-center">
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
-              </span>
-              <span class="text-[10px] font-bold text-slate-700 leading-tight">${currentUser ? 'Synced' : 'Sync'}</span>
-            </button>
-          </div>
-        </section>
-
-        <!-- Pengingat Pengeluaran & Countdown Gajian -->
-        ${buildCycleReminderCardHTML(cycleRange, income, expense, balance)}
-
-        <!-- Install PWA Banner (1-Click Install) -->
-        ${showInstallBanner ? `
-          <section class="px-4 mt-3.5" id="tour-target-install">
-            <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-center justify-between gap-3">
-              <div class="flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-xl brand-bg text-white flex items-center justify-center shrink-0 font-extrabold text-base">C</div>
-                <div class="min-w-0">
-                  <h3 class="text-xs font-extrabold text-slate-900 truncate">Pasang Cuan di Layar Utama</h3>
-                  <p class="text-[11px] text-slate-500 truncate">Akses instan seperti aplikasi tanpa Play Store</p>
-                </div>
-              </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" onclick="triggerInstallApp()" class="brand-bg text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm active:scale-95 transition">
-                  Pasang
-                </button>
-                <button type="button" onclick="dismissInstallBanner()" aria-label="Tutup banner" class="w-7 h-7 rounded-lg text-slate-400 hover:bg-slate-100 flex items-center justify-center text-xs">✕</button>
-              </div>
-            </div>
-          </section>
-        ` : ''}
-
-        <!-- Transaksi Terbaru (Di Atas Kategori) -->
-        <section class="px-4 mt-4">
-          <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-100">
-            <div class="flex items-center justify-between mb-3">
-              <h2 class="text-sm font-extrabold text-slate-900">Transaksi Siklus Ini</h2>
-              <button type="button" onclick="switchTab('transaksi')" class="text-xs font-bold brand-text">Lihat Semua →</button>
-            </div>
-
-            ${recentTxs.length === 0 ? `
-              <div class="text-center py-6 px-3 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                <p class="text-xs font-bold text-slate-700">Belum ada catatan di siklus ini</p>
-                <p class="text-[11px] text-slate-500 mt-1">Ketuk tombol <strong>+</strong> di bawah atau coba isi data simulasi.</p>
-                <button type="button" onclick="seedSimulationData()" class="mt-3 text-xs font-bold brand-text brand-tint-bg px-3.5 py-2 rounded-xl">
-                  Isi Data Contoh Instan
-                </button>
-              </div>
-            ` : `
-              <div class="divide-y divide-slate-100">
-                ${recentTxs.map((tx) => renderTransactionRow(tx, false)).join('')}
-              </div>
-            `}
-          </div>
-        </section>
-
-        <!-- Batas Jajan Per Pos -->
-        <section class="px-4 mt-4" id="tour-target-budget">
-          <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-100">
-            <div class="flex items-center justify-between mb-3">
-              <div>
-                <h2 class="text-sm font-extrabold text-slate-900">Batas Jajan Per Pos</h2>
-                <p class="text-[11px] text-slate-500">Pantau limit otomatis agar anti-boncos</p>
-              </div>
-              <button type="button" onclick="openCategoryModal('expense')" class="text-xs font-bold brand-text brand-tint-bg px-3 py-1.5 rounded-xl">
-                Atur Pos
-              </button>
-            </div>
-
-            <div class="space-y-3">
-              ${expenseCats.map((cat) => {
-                const spent = txs
-                  .filter((t) => t.type === 'expense' && t.categoryId === cat.id)
-                  .reduce((s, t) => s + Number(t.amount || 0), 0);
-                const limit = Number(cat.budgetLimit || 0);
-                const pct = limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0;
-                const rawPct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
-                const barColor = rawPct >= 100 ? 'bg-rose-500' : rawPct >= 80 ? 'bg-amber-500' : 'brand-bg';
-
-                return `
-                  <div class="p-2.5 rounded-2xl bg-slate-50/80 border border-slate-100">
-                    <div class="flex items-center justify-between gap-2">
-                      <div class="flex items-center gap-2.5 min-w-0">
-                        <div class="w-8 h-8 rounded-xl brand-tint-bg brand-text flex items-center justify-center shrink-0">
-                          ${renderIcon(cat.icon, 'w-4 h-4')}
-                        </div>
-                        <div class="min-w-0">
-                          <div class="text-xs font-bold text-slate-800 truncate">${escapeHtml(cat.name)}</div>
-                          <div class="text-[11px] text-slate-500">
-                            ${formatRupiah(spent)} ${limit > 0 ? `/ ${formatRupiah(limit)}` : '(Tanpa limit)'}
-                          </div>
-                        </div>
-                      </div>
-                      ${limit > 0 ? `
-                        <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full ${rawPct >= 100 ? 'bg-rose-100 text-rose-700' : rawPct >= 80 ? 'bg-amber-100 text-amber-700' : 'brand-tint-bg brand-text'}">
-                          ${rawPct}%
-                        </span>
-                      ` : ''}
-                    </div>
-                    ${limit > 0 ? `
-                      <div class="w-full h-2 bg-slate-200/80 rounded-full overflow-hidden mt-2">
-                        <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width: ${pct}%"></div>
-                      </div>
-                    ` : ''}
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          </div>
-        </section>
-      `;
+      const initial = (appState.userName || 'S').trim().charAt(0).toUpperCase();
+      return `<div class="${sizeCls} rounded-full bg-white/20 text-white font-extrabold ${textCls} flex items-center justify-center border border-white/30 shrink-0">${escapeHtml(initial)}</div>`;
     }
 
     function renderTransactionRow(tx, showActions = true) {
       const cat = appState.categories.find((c) => c.id === tx.categoryId) || { name: 'Lainnya', icon: 'wallet' };
       const isIncome = tx.type === 'income';
       return `
-        <div class="py-3 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer" onclick="openEditTransactionModal('${tx.id}')">
-            <div class="w-10 h-10 rounded-2xl brand-tint-bg brand-text flex items-center justify-center shrink-0">
+        <div class="py-3 flex items-center justify-between gap-2.5">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-2xl ${isIncome ? 'bg-emerald-50 text-emerald-600' : 'brand-tint-bg brand-text'} flex items-center justify-center shrink-0">
               ${renderIcon(cat.icon, 'w-5 h-5')}
             </div>
-            <div class="min-w-0 flex-1">
+            <div class="min-w-0">
               <div class="text-xs font-extrabold text-slate-800 truncate">${escapeHtml(tx.note || cat.name)}</div>
-              <div class="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
-                <span class="truncate">${escapeHtml(cat.name)}</span>
+              <div class="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5 flex-wrap">
+                <span>${escapeHtml(cat.name)}</span>
                 <span>•</span>
-                <span class="shrink-0">${formatShortDate(tx.date)}${tx.time ? ` • ${escapeHtml(tx.time)}` : ''}</span>
-                ${tx.receiptImage ? `<button type="button" onclick="event.stopPropagation(); openReceiptPreview('${tx.id}')" class="brand-text font-bold underline ml-1">Struk</button>` : ''}
+                <span>${formatShortDate(tx.date)}${tx.time ? ` • ${escapeHtml(tx.time)}` : ''}</span>
+                ${tx.receiptImage ? `<button type="button" onclick="openReceiptPreview('${tx.id}')" class="brand-text font-bold underline">Lihat Struk</button>` : ''}
               </div>
             </div>
           </div>
-
           <div class="text-right shrink-0">
             <div class="text-xs font-extrabold ${isIncome ? 'text-emerald-600' : 'text-rose-600'}">
               ${isIncome ? '+' : '-'} ${formatRupiah(tx.amount)}
@@ -1568,7 +1017,319 @@
     }
 
     /*************************************************************************
-     * 11. VIEW 2: RIWAYAT TRANSAKSI (DIPISAH PER HARI)
+     * 10. VIEW 1: BERANDA (CURVED HERO HEADER + QUICK ACTIONS + LIMIT + RECENT)
+     *************************************************************************/
+    function buildCycleOptionsHTML() {
+      const base = getCurrentMonthKey();
+      const keys = [];
+      for (let i = -4; i <= 2; i++) keys.push(shiftMonthKey(base, i));
+      if (!keys.includes(appState.selectedCycleKey)) keys.push(appState.selectedCycleKey);
+      keys.sort();
+
+      return keys.map((k) => {
+        const range = getCycleRange(k);
+        return `<option value="${k}" ${k === appState.selectedCycleKey ? 'selected' : ''} class="text-slate-900">Siklus ${formatMonthLabel(k)} (${range.label})</option>`;
+      }).join('');
+    }
+
+    function renderBerandaView() {
+      const cycleRange = getCycleRange(appState.selectedCycleKey);
+      const txs = getCycleTransactions(appState.selectedCycleKey);
+
+      const totalIncome = txs.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount || 0), 0);
+      const totalExpense = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
+      const netBalance = totalIncome - totalExpense;
+
+      const unreadCount = appState.notifications.filter((n) => !n.read).length;
+      const expenseCats = appState.categories.filter((c) => c.type === 'expense');
+      const todayISO = getTodayISO();
+      const todayTxs = txs
+        .filter((t) => t.date === todayISO)
+        .sort((a, b) => (b.date + ' ' + (b.time || '00:00') + ' ' + (b.id || '')).localeCompare(a.date + ' ' + (a.time || '00:00') + ' ' + (a.id || '')));
+
+      const showInstallBanner = !window.matchMedia('(display-mode: standalone)').matches && !sessionStorage.getItem('hide_pwa_banner');
+
+      const todayStr = todayISO;
+      const todayMs = new Date(todayStr + 'T00:00:00').getTime();
+      const endMs = new Date(cycleRange.endISO + 'T00:00:00').getTime();
+      const startMs = new Date(cycleRange.startISO + 'T00:00:00').getTime();
+      const daysToPayday = todayMs > endMs ? 0 : Math.max(1, Math.round((endMs - todayMs) / 86400000) + 1);
+      const totalCycleDays = Math.max(1, Math.round((endMs - startMs) / 86400000) + 1);
+
+      const totalLimitAll = expenseCats.reduce((s, c) => s + Number(c.budgetLimit || 0), 0);
+      const burnBase = totalIncome > 0 ? totalIncome : totalLimitAll;
+      const burnPct = burnBase > 0 ? Math.round((totalExpense / burnBase) * 100) : 0;
+      const safeDailyAllowance = daysToPayday > 0 && netBalance > 0 ? Math.floor(netBalance / daysToPayday) : 0;
+
+      let reminderTone = {
+        badge: 'Aman Terkendali 😎',
+        badgeCls: 'bg-emerald-50 text-emerald-700',
+        barCls: 'bg-emerald-500',
+        headline: burnBase > 0
+          ? `Pengeluaranmu baru kepake ${burnPct}%, gajian masih ${daysToPayday} hari lagi.`
+          : `Gajian berikutnya tinggal ${daysToPayday} hari lagi, yuk catat jajanmu!`,
+        subtext: netBalance > 0
+          ? `Biar aman sampai gajian, jatah jajan santaimu sekitar ${formatRupiah(safeDailyAllowance)}/hari.`
+          : 'Catat pemasukan atau atur limit jajan biar dompet tetap napas sampai gajian.'
+      };
+
+      if (burnBase > 0 && burnPct >= 100) {
+        reminderTone = {
+          badge: 'Mode Hemat Darurat 🚨',
+          badgeCls: 'bg-rose-50 text-rose-700',
+          barCls: 'bg-rose-500',
+          headline: `Waduh! Pengeluaran udah tembus ${burnPct}%, padahal gajian masih ${daysToPayday} hari lagi!`,
+          subtext: 'Saatnya mode irit & puasa checkout dulu biar nggak boncos sebelum gajian.'
+        };
+      } else if (burnBase > 0 && burnPct >= 75) {
+        reminderTone = {
+          badge: 'Lampu Kuning ⚠️',
+          badgeCls: 'bg-amber-50 text-amber-800',
+          barCls: 'bg-amber-500',
+          headline: `Eits, pengeluaran udah kepake ${burnPct}%, gajian masih ${daysToPayday} hari lagi nih.`,
+          subtext: netBalance > 0
+            ? `Rem dikit ya! Jatah aman harianmu tinggal ${formatRupiah(safeDailyAllowance)}/hari.`
+            : 'Saldo mulai menipis, tahan jajan impulsif dulu sampai tanggal gajian.'
+        };
+      } else if (burnBase > 0 && burnPct >= 50) {
+        reminderTone = {
+          badge: 'Setengah Jalan 👀',
+          badgeCls: 'bg-sky-50 text-sky-700',
+          barCls: 'brand-bg',
+          headline: `Pengeluaran udah masuk ${burnPct}%, sisa ${daysToPayday} hari lagi menuju gajian.`,
+          subtext: netBalance > 0
+            ? `Masih aman kok, jaga jatah harian di kisaran ${formatRupiah(safeDailyAllowance)}/hari ya.`
+            : 'Pantau terus tiap jajan biar nggak kaget di akhir siklus.'
+        };
+      }
+
+      return `
+        <!-- Curved Hero Header -->
+        <header class="hero-gradient text-white px-5 pt-5 pb-12 rounded-b-[32px] shadow-md">
+          <!-- Baris Atas: Profil, Status Sync, Bantuan & Notifikasi -->
+          <div class="flex items-center justify-between gap-2">
+            <button type="button" onclick="openProfileOrAuthModal()" class="flex items-center gap-2 bg-white/15 hover:bg-white/20 px-2.5 py-1.5 rounded-full transition min-w-0">
+              ${renderAvatarHTML('w-7 h-7', 'text-[11px]')}
+              <span class="text-xs font-bold truncate max-w-[115px]">${escapeHtml(currentUser ? appState.userName : 'Akun Tamu')}</span>
+            </button>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="openProfileOrAuthModal()" class="px-2.5 py-1.5 rounded-full text-[11px] font-bold ${currentUser ? 'bg-emerald-400/25 text-emerald-100' : 'bg-white/15 text-white'}">
+                ${currentUser ? '☁️ Tersinkron' : '📱 Mode Simulasi'}
+              </button>
+              <button type="button" onclick="startSpotlightTour()" aria-label="Panduan Fitur" class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-xs font-extrabold">?</button>
+              <button type="button" onclick="openNotificationsModal()" aria-label="Notifikasi" class="relative w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                ${unreadCount > 0 ? `<span class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center">${unreadCount}</span>` : ''}
+              </button>
+            </div>
+          </div>
+
+          <!-- Sapaan & Rentang Siklus -->
+          <div class="mt-4">
+            <p class="text-xs text-white/80 font-medium">Yo, ${escapeHtml(appState.userName)} 👋</p>
+            <p class="text-[11px] text-white/75 mt-0.5">Siklus aktif: <strong class="text-white font-bold">${escapeHtml(cycleRange.label)}</strong></p>
+          </div>
+
+          <!-- Baris Filter Horizontal Siklus & Aksi -->
+          <div id="tour-target-cycle" class="flex items-center gap-2 mt-3 overflow-x-auto no-scrollbar pb-0.5">
+            <select onchange="changeSelectedCycle(this.value)" aria-label="Pilih Siklus Gajian"
+              class="bg-white/15 border border-white/20 text-white text-xs font-bold rounded-xl px-3 py-2 outline-none shrink-0 max-w-[215px]">
+              ${buildCycleOptionsHTML()}
+            </select>
+            <button type="button" onclick="openPaydayModal()" class="bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold rounded-xl px-3 py-2 shrink-0">
+              Tgl Gajian
+            </button>
+            <button type="button" onclick="openCategoryModal('expense')" class="bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold rounded-xl px-3 py-2 shrink-0">
+              Limit Pos
+            </button>
+          </div>
+
+          <!-- Saldo Utama -->
+          <div class="mt-5">
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-white/80 font-medium">Sisa cuan siklus ini</span>
+              <button type="button" onclick="toggleHideBalance()" aria-label="Sembunyikan Saldo" class="text-white/80 hover:text-white">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  ${appState.hideBalance
+                    ? '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'
+                    : '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'}
+                </svg>
+              </button>
+            </div>
+            <div class="text-3xl font-extrabold tracking-tight mt-1">
+              ${appState.hideBalance ? 'Rp •••••••' : formatRupiah(netBalance)}
+            </div>
+          </div>
+
+          <!-- Dua Kartu Ringkasan Sejajar -->
+          <div class="grid grid-cols-2 gap-3 mt-4">
+            <div class="bg-white/12 backdrop-blur-xs border border-white/15 rounded-2xl p-3">
+              <div class="flex items-center gap-1.5 text-[11px] text-emerald-200 font-bold">
+                <span>↓</span><span>Cuan Masuk</span>
+              </div>
+              <div class="text-sm font-extrabold mt-1">
+                ${appState.hideBalance ? 'Rp •••••' : formatRupiah(totalIncome)}
+              </div>
+            </div>
+            <div class="bg-white/12 backdrop-blur-xs border border-white/15 rounded-2xl p-3">
+              <div class="flex items-center gap-1.5 text-[11px] text-rose-200 font-bold">
+                <span>↑</span><span>Cuan Keluar</span>
+              </div>
+              <div class="text-sm font-extrabold mt-1">
+                ${appState.hideBalance ? 'Rp •••••' : formatRupiah(totalExpense)}
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <!-- Floating Quick Action Card (5 Slot) -->
+        <section class="px-4 -mt-7 relative z-10">
+          <div id="tour-target-quick" class="bg-white rounded-3xl p-3.5 shadow-md border border-slate-100 grid grid-cols-5 gap-1 text-center">
+            ${[
+              { label: 'Catat Suara', icon: 'sparkles', action: "openTransactionModal('voice')" },
+              { label: 'Catat AI', icon: 'book', action: "openTransactionModal('ai')" },
+              { label: 'Scan Struk', icon: 'receipt', action: "openTransactionModal('scan')" },
+              { label: 'Split Bill', icon: 'utensils', action: 'openSplitBillModal()' },
+              { label: 'Atur Gajian', icon: 'wallet', action: 'openPaydayModal()' }
+            ].map((item) => `
+              <button type="button" onclick="${item.action}" class="flex flex-col items-center gap-1.5 py-1.5 rounded-2xl hover:bg-slate-50 active:scale-95 transition">
+                <div class="w-10 h-10 rounded-2xl brand-tint-bg brand-text flex items-center justify-center">
+                  ${renderIcon(item.icon, 'w-5 h-5')}
+                </div>
+                <span class="text-[10px] font-bold text-slate-700 leading-tight">${item.label}</span>
+              </button>
+            `).join('')}
+          </div>
+        </section>
+
+        <!-- Banner Install PWA (Jika belum standalone) -->
+        ${showInstallBanner ? `
+          <section class="px-4 mt-4">
+            <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-xl brand-tint-bg brand-text flex items-center justify-center shrink-0">
+                  ${renderIcon('smartphone', 'w-5 h-5')}
+                </div>
+                <div class="min-w-0">
+                  <div class="text-xs font-extrabold text-slate-800 truncate">Pasang Cuan di Layar Utama</div>
+                  <div class="text-[11px] text-slate-500 truncate">Akses instan seperti aplikasi native</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="triggerInstallApp()" class="px-3 py-1.5 rounded-xl brand-bg text-white text-xs font-bold">Install</button>
+                <button type="button" onclick="dismissInstallBanner()" aria-label="Tutup" class="p-1.5 text-slate-400 hover:text-slate-600 text-xs font-bold">✕</button>
+              </div>
+            </div>
+          </section>
+        ` : ''}
+
+        <!-- Kartu Pengingat Pengeluaran & Hitung Mundur Gajian -->
+        <section class="px-4 mt-4">
+          <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-100">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">Radar Anti-Boncos</span>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${reminderTone.badgeCls}">${reminderTone.badge}</span>
+            </div>
+
+            <p class="text-xs font-extrabold text-slate-900 mt-2 leading-snug">
+              ${escapeHtml(reminderTone.headline)}
+            </p>
+            <p class="text-[11px] text-slate-500 mt-1 leading-relaxed">
+              ${escapeHtml(reminderTone.subtext)}
+            </p>
+
+            <div class="mt-3">
+              <div class="flex items-center justify-between text-[11px] font-bold mb-1">
+                <span class="text-slate-600">Terpakai: <strong class="text-slate-900">${burnBase > 0 ? burnPct + '%' : formatRupiah(totalExpense)}</strong></span>
+                <span class="brand-text font-extrabold">⏳ ${daysToPayday} / ${totalCycleDays} hari tersisa</span>
+              </div>
+              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full ${reminderTone.barCls} rounded-full transition-all duration-300" style="width: ${Math.min(100, Math.max(burnBase > 0 ? burnPct : 0, totalExpense > 0 ? 8 : 0))}%"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Transaksi Hari Ini (Lihat Semua ke Tab Transaksi) -->
+        <section class="px-4 mt-4">
+          <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-100">
+            <div class="flex items-center justify-between mb-2">
+              <h2 class="text-sm font-extrabold text-slate-900">Transaksi Hari Ini</h2>
+              <button type="button" onclick="switchTab('transaksi')" class="text-xs font-bold brand-text">Lihat Semua →</button>
+            </div>
+
+            ${todayTxs.length === 0 ? `
+              <div class="text-center py-6">
+                <p class="text-xs text-slate-500">Belum ada transaksi hari ini.</p>
+                <div class="flex items-center justify-center gap-2 mt-3">
+                  <button type="button" onclick="openTransactionModal('ai')" class="px-3.5 py-2 rounded-xl brand-bg text-white text-xs font-bold">+ Catat Sekarang</button>
+                  ${txs.length === 0 ? `<button type="button" onclick="seedSimulationData()" class="px-3.5 py-2 rounded-xl brand-tint-bg brand-text text-xs font-bold">Isi Data Contoh</button>` : ''}
+                </div>
+              </div>
+            ` : `
+              <div class="divide-y divide-slate-100">
+                ${todayTxs.map((tx) => renderTransactionRow(tx, false)).join('')}
+              </div>
+            `}
+          </div>
+        </section>
+
+        <!-- Batas Jajan Per Pos (Budget Progress Bars) -->
+        <section class="px-4 mt-4">
+          <div id="tour-target-budget" class="bg-white rounded-3xl p-4 shadow-sm border border-slate-100">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h2 class="text-sm font-extrabold text-slate-900">Batas Jajan Per Pos</h2>
+                <p class="text-[11px] text-slate-500">Otomatis alarm di 80% & 100%</p>
+              </div>
+              <button type="button" onclick="openCategoryModal('expense')" class="text-xs font-bold brand-text brand-tint-bg px-3 py-1.5 rounded-xl">
+                + Atur Pos
+              </button>
+            </div>
+
+            <div class="space-y-3">
+              ${expenseCats.map((cat) => {
+                const spent = txs
+                  .filter((t) => t.type === 'expense' && t.categoryId === cat.id)
+                  .reduce((s, t) => s + Number(t.amount || 0), 0);
+                const limit = Number(cat.budgetLimit || 0);
+                const pct = limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0;
+                const rawPct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
+                const barColor = rawPct >= 100 ? 'bg-rose-500' : rawPct >= 80 ? 'bg-amber-500' : 'brand-bg';
+
+                return `
+                  <div class="p-3 rounded-2xl bg-slate-50/80 border border-slate-100">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-8 h-8 rounded-xl brand-tint-bg brand-text flex items-center justify-center shrink-0">
+                          ${renderIcon(cat.icon, 'w-4 h-4')}
+                        </div>
+                        <div class="min-w-0">
+                          <div class="text-xs font-extrabold text-slate-800 truncate">${escapeHtml(cat.name)}</div>
+                          <div class="text-[11px] text-slate-500">
+                            ${formatRupiah(spent)} ${limit > 0 ? `/ ${formatRupiah(limit)}` : '(Tanpa limit)'}
+                          </div>
+                        </div>
+                      </div>
+                      ${limit > 0 ? `<span class="text-[11px] font-extrabold ${rawPct >= 100 ? 'text-rose-600' : rawPct >= 80 ? 'text-amber-600' : 'brand-text'}">${rawPct}%</span>` : ''}
+                    </div>
+                    ${limit > 0 ? `
+                      <div class="w-full h-2 bg-slate-200/80 rounded-full overflow-hidden mt-2">
+                        <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+                      </div>
+                    ` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    /*************************************************************************
+     * 11. VIEW 2: RIWAYAT TRANSAKSI (LIST PER HARI & KALENDER INTERAKTIF)
      *************************************************************************/
     function formatDayGroupHeader(isoStr) {
       if (!isoStr) return 'Tanggal Lainnya';
@@ -1583,6 +1344,186 @@
       if (isoStr === today) return `Hari Ini • ${dayName}, ${shortDate}`;
       if (isoStr === yesterday) return `Kemarin • ${dayName}, ${shortDate}`;
       return `${dayName}, ${shortDate}`;
+    }
+
+    function formatCompactShortRupiah(num) {
+      const n = Math.abs(Math.round(Number(num) || 0));
+      if (n >= 1000000) {
+        const jt = n / 1000000;
+        const formatted = jt >= 10 ? Math.round(jt).toString() : jt.toFixed(1).replace(/\.0$/, '').replace('.', ',');
+        return `${formatted}jt`;
+      }
+      if (n >= 1000) {
+        const rb = n / 1000;
+        const formatted = rb >= 10 ? Math.round(rb).toString() : rb.toFixed(1).replace(/\.0$/, '').replace('.', ',');
+        return `${formatted}rb`;
+      }
+      return String(n);
+    }
+
+    function getCycleMonthKeys(cycleRange) {
+      const startM = cycleRange.startISO.slice(0, 7);
+      const endM = cycleRange.endISO.slice(0, 7);
+      return startM === endM ? [startM] : [startM, endM];
+    }
+
+    function switchTxViewMode(mode) {
+      txViewMode = mode;
+      if (mode === 'calendar') {
+        const cycleRange = getCycleRange(appState.selectedCycleKey);
+        const monthKeys = getCycleMonthKeys(cycleRange);
+        const today = getTodayISO();
+        if (!txCalendarMonthKey || !monthKeys.includes(txCalendarMonthKey)) {
+          txCalendarMonthKey = today >= cycleRange.startISO && today <= cycleRange.endISO
+            ? today.slice(0, 7)
+            : monthKeys[0];
+        }
+        if (!txSelectedDate || txSelectedDate < cycleRange.startISO || txSelectedDate > cycleRange.endISO) {
+          txSelectedDate = today >= cycleRange.startISO && today <= cycleRange.endISO
+            ? today
+            : cycleRange.startISO;
+        }
+      }
+      renderApp();
+    }
+
+    function openTransactionOnDate(isoDate) {
+      openTransactionModal('ai');
+      txDraft.date = isoDate;
+      updateModalInner(buildTransactionModalHTML());
+    }
+
+    function buildTransaksiCalendarHTML(cycleRange, filteredTxs) {
+      const monthKeys = getCycleMonthKeys(cycleRange);
+      const today = getTodayISO();
+      if (!txCalendarMonthKey || !monthKeys.includes(txCalendarMonthKey)) {
+        txCalendarMonthKey = today >= cycleRange.startISO && today <= cycleRange.endISO
+          ? today.slice(0, 7)
+          : monthKeys[0];
+      }
+      if (!txSelectedDate || txSelectedDate < cycleRange.startISO || txSelectedDate > cycleRange.endISO) {
+        txSelectedDate = today >= cycleRange.startISO && today <= cycleRange.endISO
+          ? today
+          : cycleRange.startISO;
+      }
+
+      const dailyTotals = {};
+      filteredTxs.forEach((tx) => {
+        if (!dailyTotals[tx.date]) dailyTotals[tx.date] = { expense: 0, income: 0, count: 0 };
+        dailyTotals[tx.date][tx.type] += Number(tx.amount || 0);
+        dailyTotals[tx.date].count += 1;
+      });
+
+      const [cy, cm] = txCalendarMonthKey.split('-').map(Number);
+      const firstDayWeekday = new Date(cy, cm - 1, 1).getDay();
+      const daysInMonth = new Date(cy, cm, 0).getDate();
+      const currentMonthIdx = monthKeys.indexOf(txCalendarMonthKey);
+
+      const cells = [];
+      for (let i = 0; i < firstDayWeekday; i++) {
+        cells.push('<div class="min-h-[62px] rounded-2xl bg-slate-50/40"></div>');
+      }
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${cy}-${String(cm).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const inCycle = iso >= cycleRange.startISO && iso <= cycleRange.endISO;
+        const isSelected = iso === txSelectedDate;
+        const isToday = iso === today;
+        const stat = dailyTotals[iso];
+
+        if (!inCycle) {
+          cells.push(`
+            <div class="min-h-[62px] rounded-2xl px-0.5 py-1.5 flex flex-col items-center justify-start opacity-30 select-none">
+              <span class="text-[11px] font-bold text-slate-400 leading-none">${d}</span>
+            </div>
+          `);
+        } else {
+          cells.push(`
+            <button type="button" onclick="txSelectedDate='${iso}'; renderApp()"
+              class="min-h-[62px] rounded-2xl px-0.5 py-1.5 flex flex-col items-center justify-between border transition active:scale-95 ${
+                isSelected
+                  ? 'brand-bg text-white border-transparent shadow-sm'
+                  : isToday
+                    ? 'brand-tint-bg border-teal-300 text-slate-900'
+                    : 'bg-slate-50/90 hover:bg-slate-100 border-slate-100 text-slate-800'
+              }">
+              <span class="text-[11px] font-extrabold leading-none">${d}</span>
+              <div class="w-full text-center leading-none mt-1">
+                ${stat && stat.expense > 0 ? `
+                  <div class="text-[9px] font-extrabold tracking-tight ${isSelected ? 'text-white' : 'text-rose-600'}">
+                    -${formatCompactShortRupiah(stat.expense)}
+                  </div>
+                ` : stat && stat.income > 0 ? `
+                  <div class="text-[9px] font-extrabold tracking-tight ${isSelected ? 'text-emerald-200' : 'text-emerald-600'}">
+                    +${formatCompactShortRupiah(stat.income)}
+                  </div>
+                ` : `
+                  <div class="text-[9px] ${isSelected ? 'text-white/50' : 'text-slate-300'}">•</div>
+                `}
+              </div>
+            </button>
+          `);
+        }
+      }
+
+      const selectedDayTxs = filteredTxs.filter((tx) => tx.date === txSelectedDate);
+      const selectedDayExpense = selectedDayTxs.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
+      const selectedDayIncome = selectedDayTxs.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount || 0), 0);
+
+      return `
+        <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-100">
+          <div class="flex items-center justify-between mb-3">
+            <button type="button"
+              ${currentMonthIdx <= 0 ? 'disabled' : `onclick="txCalendarMonthKey='${monthKeys[currentMonthIdx - 1]}'; renderApp()"`}
+              class="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 font-extrabold text-xs disabled:opacity-30">
+              ‹
+            </button>
+            <div class="text-center">
+              <div class="text-xs font-extrabold text-slate-900">${formatMonthLabel(txCalendarMonthKey)}</div>
+              <div class="text-[10px] text-slate-500">Nominal merah = total pengeluaran hari itu</div>
+            </div>
+            <button type="button"
+              ${currentMonthIdx >= monthKeys.length - 1 ? 'disabled' : `onclick="txCalendarMonthKey='${monthKeys[currentMonthIdx + 1]}'; renderApp()"`}
+              class="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 font-extrabold text-xs disabled:opacity-30">
+              ›
+            </button>
+          </div>
+
+          <div class="grid grid-cols-7 gap-1 text-center mb-1.5">
+            ${['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((dn) => `
+              <span class="text-[10px] font-extrabold text-slate-400">${dn}</span>
+            `).join('')}
+          </div>
+
+          <div class="grid grid-cols-7 gap-1">
+            ${cells.join('')}
+          </div>
+        </div>
+
+        <div class="bg-white rounded-3xl px-4 py-3 shadow-sm border border-slate-100">
+          <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+            <div>
+              <div class="text-xs font-extrabold text-slate-900">${escapeHtml(formatDayGroupHeader(txSelectedDate))}</div>
+              <div class="flex items-center gap-2 text-[11px] mt-0.5">
+                <span class="text-rose-600 font-bold">Keluar: ${formatRupiah(selectedDayExpense)}</span>
+                ${selectedDayIncome > 0 ? `<span class="text-emerald-600 font-bold">• Masuk: ${formatRupiah(selectedDayIncome)}</span>` : ''}
+              </div>
+            </div>
+            <button type="button" onclick="openTransactionOnDate('${txSelectedDate}')"
+              class="px-3 py-1.5 rounded-xl brand-tint-bg brand-text text-[11px] font-extrabold shrink-0">
+              + Catat
+            </button>
+          </div>
+
+          ${selectedDayTxs.length === 0 ? `
+            <p class="text-xs text-slate-400 text-center py-6">Tidak ada transaksi di tanggal ini.</p>
+          ` : `
+            <div class="divide-y divide-slate-100">
+              ${selectedDayTxs.map((tx) => renderTransactionRow(tx, true)).join('')}
+            </div>
+          `}
+        </div>
+      `;
     }
 
     function renderTransaksiView() {
@@ -1616,8 +1557,22 @@
 
       return `
         <header class="hero-gradient text-white px-5 pt-6 pb-6 rounded-b-3xl shadow-sm">
-          <h1 class="text-lg font-extrabold">Riwayat Transaksi</h1>
-          <p class="text-xs text-white/80 mt-0.5">Siklus: ${escapeHtml(cycleRange.label)}</p>
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h1 class="text-lg font-extrabold">Riwayat Transaksi</h1>
+              <p class="text-xs text-white/80 mt-0.5">Siklus: ${escapeHtml(cycleRange.label)}</p>
+            </div>
+            <div class="flex bg-white/15 p-1 rounded-xl border border-white/15 shrink-0">
+              <button type="button" onclick="switchTxViewMode('list')"
+                class="px-3 py-1 rounded-lg text-[11px] font-extrabold transition ${txViewMode === 'list' ? 'bg-white brand-text shadow-xs' : 'text-white'}">
+                List
+              </button>
+              <button type="button" onclick="switchTxViewMode('calendar')"
+                class="px-3 py-1 rounded-lg text-[11px] font-extrabold transition ${txViewMode === 'calendar' ? 'bg-white brand-text shadow-xs' : 'text-white'}">
+                Kalender
+              </button>
+            </div>
+          </div>
 
           <div class="mt-3.5">
             <input type="text" value="${escapeHtml(txSearchQuery)}" oninput="txSearchQuery = this.value; renderApp()"
@@ -1640,31 +1595,35 @@
         </header>
 
         <section class="px-4 mt-4 space-y-3">
-          ${groupedByDate.length === 0 ? `
-            <div class="bg-white rounded-3xl px-4 py-10 shadow-sm border border-slate-100 text-center">
-              <p class="text-xs font-bold text-slate-700">Tidak ada transaksi ditemukan</p>
-              <p class="text-[11px] text-slate-500 mt-1">Coba ubah filter atau catat transaksi baru lewat tombol +</p>
-            </div>
-          ` : groupedByDate.map((grp) => `
-            <div class="bg-white rounded-3xl px-4 py-2 shadow-sm border border-slate-100">
-              <div class="py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
-                <span class="text-[11px] font-extrabold text-slate-700">${escapeHtml(formatDayGroupHeader(grp.date))}</span>
-                <span class="text-[11px] font-extrabold ${grp.net >= 0 ? 'text-emerald-600' : 'text-rose-600'}">
-                  ${grp.net >= 0 ? '+' : '-'} ${formatRupiah(Math.abs(grp.net))}
-                </span>
+          ${txViewMode === 'calendar'
+            ? buildTransaksiCalendarHTML(cycleRange, txs)
+            : groupedByDate.length === 0 ? `
+              <div class="bg-white rounded-3xl px-4 py-10 shadow-sm border border-slate-100 text-center">
+                <p class="text-xs font-bold text-slate-700">Tidak ada transaksi ditemukan</p>
+                <p class="text-[11px] text-slate-500 mt-1">Coba ubah filter atau catat transaksi baru lewat tombol +</p>
               </div>
-              <div class="divide-y divide-slate-100">
-                ${grp.items.map((tx) => renderTransactionRow(tx, true)).join('')}
+            ` : groupedByDate.map((grp) => `
+              <div class="bg-white rounded-3xl px-4 py-2 shadow-sm border border-slate-100">
+                <div class="py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-extrabold text-slate-700">${escapeHtml(formatDayGroupHeader(grp.date))}</span>
+                  <span class="text-[11px] font-extrabold ${grp.net >= 0 ? 'text-emerald-600' : 'text-rose-600'}">
+                    ${grp.net >= 0 ? '+' : '-'} ${formatRupiah(Math.abs(grp.net))}
+                  </span>
+                </div>
+                <div class="divide-y divide-slate-100">
+                  ${grp.items.map((tx) => renderTransactionRow(tx, true)).join('')}
+                </div>
               </div>
-            </div>
-          `).join('')}
+            `).join('')}
         </section>
       `;
     }
 
     /*************************************************************************
-     * 12. VIEW 3: LAPORAN, GRAFIK, VIBE CHECK & SETARA BELI APA
+     * 12. VIEW 3: LAPORAN, GRAFIK PER KATEGORI, VIBE CHECK & SETARA BELI APA
      *************************************************************************/
+    const CATEGORY_CHART_PALETTE = ['#127084', '#F43F5E', '#F59E0B', '#6366F1', '#10B981', '#EC4899', '#8B5CF6', '#0EA5E9'];
+
     function renderLaporanView() {
       const cycleRange = getCycleRange(appState.selectedCycleKey);
       const txs = getCycleTransactions(appState.selectedCycleKey);
@@ -1716,9 +1675,34 @@
           { name: 'Matcha Latte Kekinian', price: 28000 },
           { name: 'Isi Full Tank Bensin Motor', price: 45000 },
           { name: 'Reksadana Pasar Uang', price: 500000 }
+        ],
+        [
+          { name: 'Seblak Komplit Pedas', price: 18000 },
+          { name: 'Kuota Internet Bulanan', price: 75000 },
+          { name: 'TWS Bluetooth Earbuds', price: 320000 }
+        ],
+        [
+          { name: 'Bakso Urat Komplit', price: 23000 },
+          { name: 'Paket Skincare Dasar', price: 145000 },
+          { name: 'Tiket Konser Festival', price: 650000 }
+        ],
+        [
+          { name: 'Boba Brown Sugar', price: 25000 },
+          { name: 'Langganan Streaming Film', price: 65000 },
+          { name: 'Smartwatch Sport', price: 550000 }
+        ],
+        [
+          { name: 'Nasi Padang Rendang', price: 27000 },
+          { name: 'Voucher Game / Top Up', price: 100000 },
+          { name: 'Staycation 1 Malam', price: 480000 }
+        ],
+        [
+          { name: 'Martabak Manis Coklat Keju', price: 42000 },
+          { name: 'Baju Kaos Oversize', price: 120000 },
+          { name: 'Emas Antam 1 Gram', price: 1520000 }
         ]
       ];
-      const activeItems = itemSets[monthNum % itemSets.length];
+      const activeItems = itemSets[(monthNum + itemSetOffset) % itemSets.length];
 
       return `
         <header class="hero-gradient text-white px-5 pt-6 pb-6 rounded-b-3xl shadow-sm">
@@ -1728,18 +1712,44 @@
 
         <section class="px-4 mt-4">
           <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-100">
-            <div class="flex items-center justify-between mb-3">
-              <h2 class="text-sm font-extrabold text-slate-900">Grafik Arus Cuan</h2>
-              <div class="flex bg-slate-100 p-0.5 rounded-xl">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <h2 class="text-sm font-extrabold text-slate-900">
+                ${reportChartMode === 'category' ? 'Pengeluaran Per Pos' : 'Grafik Arus Cuan'}
+              </h2>
+              <div class="flex bg-slate-100 p-0.5 rounded-xl shrink-0">
+                <button type="button" onclick="reportChartMode='category'; renderApp()"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${reportChartMode === 'category' ? 'bg-white brand-text shadow-xs' : 'text-slate-500'}">Kategori</button>
                 <button type="button" onclick="reportChartMode='daily'; renderApp()"
-                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${reportChartMode === 'daily' ? 'bg-white brand-text shadow-xs' : 'text-slate-500'}">Per Hari</button>
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${reportChartMode === 'daily' ? 'bg-white brand-text shadow-xs' : 'text-slate-500'}">Harian</button>
                 <button type="button" onclick="reportChartMode='weekly'; renderApp()"
-                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${reportChartMode === 'weekly' ? 'bg-white brand-text shadow-xs' : 'text-slate-500'}">Per Minggu</button>
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${reportChartMode === 'weekly' ? 'bg-white brand-text shadow-xs' : 'text-slate-500'}">Mingguan</button>
               </div>
             </div>
             <div class="h-52 w-full">
               <canvas id="cashflow-chart"></canvas>
             </div>
+
+            ${reportChartMode === 'category' && sortedCats.length > 0 ? `
+              <div class="mt-3.5 pt-3 border-t border-slate-100 space-y-2">
+                ${sortedCats.map(([catId, amt], idx) => {
+                  const cat = appState.categories.find((c) => c.id === catId) || { name: 'Lainnya', icon: 'wallet' };
+                  const pct = thisExpense > 0 ? Math.round((amt / thisExpense) * 100) : 0;
+                  const dotColor = CATEGORY_CHART_PALETTE[idx % CATEGORY_CHART_PALETTE.length];
+                  return `
+                    <div class="flex items-center justify-between gap-2 text-xs">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${dotColor}"></span>
+                        <span class="font-bold text-slate-800 truncate">${escapeHtml(cat.name)}</span>
+                      </div>
+                      <div class="flex items-center gap-2 shrink-0">
+                        <span class="text-[11px] font-extrabold text-slate-500">${pct}%</span>
+                        <span class="font-extrabold text-slate-900">${formatRupiah(amt)}</span>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
           </div>
         </section>
 
@@ -1773,7 +1783,16 @@
 
         <section class="px-4 mt-4">
           <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-100">
-            <h3 class="text-sm font-extrabold text-slate-900">Setara Kalo Beli Apa?</h3>
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-sm font-extrabold text-slate-900">Setara Kalo Beli Apa?</h3>
+              <button type="button" onclick="itemSetOffset = (itemSetOffset + 1) % 8; renderApp()"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl brand-tint-bg brand-text text-[11px] font-extrabold active:scale-95 transition shrink-0">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>
+                </svg>
+                Acak
+              </button>
+            </div>
             <p class="text-[11px] text-slate-500 mt-0.5">Total pengeluaranmu (${formatRupiah(thisExpense)}) setara dengan:</p>
             <div class="grid grid-cols-3 gap-2.5 mt-3">
               ${activeItems.map((it) => {
@@ -1796,7 +1815,69 @@
       const canvas = document.getElementById('cashflow-chart');
       if (!canvas || !window.Chart) return;
 
+      if (reportChartInstance) {
+        reportChartInstance.destroy();
+      }
+
       const txs = getCycleTransactions(appState.selectedCycleKey);
+
+      if (reportChartMode === 'category') {
+        const catTotals = {};
+        txs.filter((t) => t.type === 'expense').forEach((t) => {
+          catTotals[t.categoryId] = (catTotals[t.categoryId] || 0) + Number(t.amount || 0);
+        });
+        const sortedCats = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
+
+        if (sortedCats.length === 0) {
+          reportChartInstance = new Chart(canvas, {
+            type: 'doughnut',
+            data: {
+              labels: ['Belum ada pengeluaran'],
+              datasets: [{ data: [1], backgroundColor: ['#E2E8F0'], borderWidth: 0 }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              cutout: '66%',
+              plugins: { legend: { display: false }, tooltip: { enabled: false } }
+            }
+          });
+          return;
+        }
+
+        const catLabels = sortedCats.map(([cid]) => appState.categories.find((c) => c.id === cid)?.name || 'Lainnya');
+        const catValues = sortedCats.map(([, val]) => val);
+        const catColors = sortedCats.map((_, idx) => CATEGORY_CHART_PALETTE[idx % CATEGORY_CHART_PALETTE.length]);
+
+        reportChartInstance = new Chart(canvas, {
+          type: 'doughnut',
+          data: {
+            labels: catLabels,
+            datasets: [{
+              data: catValues,
+              backgroundColor: catColors,
+              borderColor: '#FFFFFF',
+              borderWidth: 2,
+              hoverOffset: 6
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '62%',
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => ` ${ctx.label}: ${formatRupiah(ctx.raw)}`
+                }
+              }
+            }
+          }
+        });
+        return;
+      }
+
       const labels = [];
       const incomeSeries = [];
       const expenseSeries = [];
@@ -1838,10 +1919,6 @@
           incomeSeries.push(w.income);
           expenseSeries.push(w.expense);
         });
-      }
-
-      if (reportChartInstance) {
-        reportChartInstance.destroy();
       }
 
       const brandColor = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#127084';
@@ -2152,7 +2229,7 @@
     /*************************************************************************
      * 15. MODAL CATAT TRANSAKSI (MANUAL, SUARA, CATAT AI, SCAN STRUK)
      *************************************************************************/
-    function openTransactionModal(tab = 'manual') {
+    function openTransactionModal(tab = 'ai') {
       editingTxId = null;
       txModalTab = tab;
       txDraft = {
@@ -2222,9 +2299,9 @@
         ${!editingTxId ? `
           <div class="grid grid-cols-4 gap-1 bg-slate-100 p-1 rounded-2xl mt-3">
             ${[
-              { key: 'manual', label: 'Manual' },
-              { key: 'voice', label: 'Suara' },
               { key: 'ai', label: 'Catat AI' },
+              { key: 'voice', label: 'Suara' },
+              { key: 'manual', label: 'Manual' },
               { key: 'scan', label: 'Scan Struk' }
             ].map((t) => `
               <button type="button" onclick="switchTransactionModalTab('${t.key}')"
@@ -4242,7 +4319,7 @@
       {
         targetId: 'global-plus-btn',
         title: 'Tombol Cepat di Semua Halaman',
-        desc: 'Ketuk + dari menu mana saja untuk catat manual, atau tahan tombol + untuk langsung merekam suara.'
+        desc: 'Ketuk + dari menu mana saja untuk langsung Catat AI, atau tahan tombol + untuk merekam suara.'
       }
     ];
 
@@ -4481,7 +4558,7 @@
         pointerActive = false;
         if (!held) {
           setTimeout(() => {
-            openTransactionModal('manual');
+            openTransactionModal('ai');
           }, 35);
         }
       };
